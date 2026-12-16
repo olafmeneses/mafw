@@ -67,6 +67,9 @@ async function onCompanionMessage(msg) {
     case 'job': return applyJob(msg.job ?? msg);
     case 'rpc': {
       try {
+        // A provider can ask for preview as soon as the user grants access.
+        // Configure messaging before any injection creates the document's world.
+        if (!worldReady && await ensureUserScripts()) await syncChanges(state.changes);
         link.send({ type: 'rpcResult', id: msg.id, result: await handleRpc(msg, state) });
       } catch (err) {
         link.send({ type: 'rpcResult', id: msg.id, error: err?.message ?? String(err) });

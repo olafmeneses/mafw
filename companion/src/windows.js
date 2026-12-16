@@ -69,7 +69,8 @@ export async function install(log) {
     await new Promise(resolve => setTimeout(resolve, 1200));
   }
   reg('add', runKey, '/v', 'MAFW', '/t', 'REG_SZ', '/d', '"' + exe + '" --service', '/f');
-  execFileSync(exe, ['--service'], { windowsHide: true });
+  // A persistent child must never inherit the synchronous installer's pipes.
+  execFileSync(exe, ['--service'], { windowsHide: true, stdio: 'ignore', timeout: 10000 });
   for (let i = 0; i < 50; i++) {
     await new Promise(resolve => setTimeout(resolve, 100));
     if (fs.existsSync(marker())) return log('MAFW started and will run at Windows sign-in.');

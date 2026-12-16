@@ -204,7 +204,7 @@ async function main() {
   let result;
   try {
     result = await tool('Bash', { command: 'mafw preview --visual' }, () => api('POST', `/jobs/${JOB}/preview`, { visual:true }));
-  } catch (e) { result = { status: 'error', error: e.message }; }
+  } catch (e) { throw new Error('Preview failed: ' + e.message); }
   const status = result?.status || result?.result?.status;
   trace('preview', status);
   if (status !== 'pass') say(`Preview did not pass (${status}); stopping here.`);

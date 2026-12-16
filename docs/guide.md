@@ -30,7 +30,7 @@ Changes that run JavaScript can reload affected tabs when switched off or revert
 
 ## Voice
 
-On Linux, install [uv](https://docs.astral.sh/uv/) and curl, then run this once while online.
+Install [uv](https://docs.astral.sh/uv/) and curl. Run the **setup-voice** script in your desktop download once while online. From a source checkout use the command below.
 
 ```sh
 npm run mafw -- setup-voice
@@ -41,11 +41,10 @@ It takes about 770 MiB and uses no VRAM. Setup verifies model files with SHA-256
 If interrupted, rerun the command to resume.
 
 Click the mic or hold Ctrl+Space to dictate. Click again or release to insert the text.
-Esc cancels. The companion records up to one minute from the default input using
-`pw-record`, `parec` or FFmpeg with PulseAudio. Audio stays in memory on your computer.
+Esc cancels. The companion records up to one minute from the default microphone. Allow microphone access in system privacy settings. Windows and macOS use the Python sounddevice package. Linux uses `pw-record`, `parec` or FFmpeg with PulseAudio. Audio stays in memory on your computer.
 Only the text you send goes into the job. The worker exits after 90 idle seconds.
 
-For Whisper on NVIDIA, run
+For Whisper on NVIDIA under Linux, run
 `npm run mafw -- setup-voice --accurate` (Whisper large-v3, ~5.4 GiB disk and ~4.3 GiB VRAM).
 It needs 5 GiB free to start on GPU. If CUDA fails, the same recording retries on CPU.
 Run `npm run mafw -- setup-voice` to switch back. Changes apply on the next dictation.
