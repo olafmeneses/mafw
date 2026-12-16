@@ -2,13 +2,15 @@
 // Page code runs through chrome.userScripts.execute in the USER_SCRIPT world, so page CSP does not
 // block it; inspectCode wraps results as JSON so errors come back as messages.
 import { loadRuntime, changeCode, checkerCode, inspectCode, cssOnly, takeBackCode } from './code.js';
+import { changeMatchesUrl } from './match.js';
 import { resolveTab, reloadTab } from './tabs.js';
-import { userScriptsAvailable, suppressToken, rotateSuppressToken, synced } from './registry.js';
+import { userScriptsAvailable, suppressToken, rotateSuppressToken, synced, validateRegistration } from './registry.js';
 
 const EXEC_TIMEOUT_MS = 15000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const drafts = new Map(); // job -> last live draft, for rollback on failure or cancellation
 const previews = new Map(); // previewId -> resolve(result)
+const previewTabs = new Set(); // one page mutation at a time per tab
 
 function withTimeout(promise, ms, message) {
   let timer;
@@ -16,9 +18,11 @@ function withTimeout(promise, ms, message) {
     .finally(() => clearTimeout(timer));
 }
 
-async function execute(tabId, code, { world = 'USER_SCRIPT', timeoutMs = EXEC_TIMEOUT_MS } = {}) {
-  const run = chrome.userScripts.execute({ target: { tabId }, world, js: [{ code }] });
+async function execute(tabId, code, { world = 'USER_SCRIPT', timeoutMs = EXEC_TIMEOUT_MS, documentId } = {}) {
+  const target = { tabId, ...(documentId && { documentIds: [documentId] }) };
+  const run = chrome.userScripts.execute({ target, world, js: [{ code }] });
   const [res] = await withTimeout(run, timeoutMs, 'The page did not answer in time');
+  if (res?.error) throw new Error(res.error);
   return res?.result;
 }
 
@@ -98,48 +102,79 @@ const methods = {
   // Reload without the committed version of this change (if any), inject the draft, run its check.
   // The flag carries the change's suppress token (see code.js); it is removed after the reload and the
   // token rotated, so the page, which can read sessionStorage, cannot replay it.
-  async preview(tab, { script = '', check = {}, world, changeId, jobId, visual }, state) {
+  async preview(tab, { script = '', check = {}, world, matches, excludeMatches, runAt, changeId, jobId, visual }, state) {
     const rt = await loadRuntime();
     const id = changeId ?? 'draft';
     const previous = drafts.get(jobId);
     const change = state.changes?.find(c => c.id === changeId);
     const repair = state.jobs?.some(j => j.id === jobId && j.kind === 'repair');
     const ids = [id, ...(state.jobs || []).filter(j => j.kind === 'create' && j.changeId === id).map(j => 'draft--' + j.id)];
-    // A style-only draft can be replaced without losing scroll, form state or the running overlay.
-    const live = jobId && !repair && cssOnly(script) && cssOnly(previous?.script ?? change?.script ?? '');
-    if (live) {
-      await swapInPage(tab.id, { ids, url: tab.url });
-    } else {
-      if (change) {
-        const flag = JSON.stringify(JSON.stringify({ changeId, until: Date.now() + 30000, sig: await suppressToken(changeId) }));
-        await execute(tab.id, `try { sessionStorage.setItem('mafw:suppress', ${flag}) } catch {}`).catch(() => {});
+    const transient = !jobId; // the standalone MCP/API preview has no job to roll it back later
+    const frame = () => chrome.webNavigation.getFrame({ tabId:tab.id, frameId:0 });
+    const checkScope = (f) => {
+      if (!f?.documentId || origin(f.url) !== origin(tab.url)) throw new Error('The preview left the original site');
+      if (matches && !changeMatchesUrl({ matches, excludeMatches }, f.url)) {
+        throw new Error('The draft is not set to run on the preview page. Check its URL matches and exclusions.');
       }
-      try {
-        const loaded = await reloadTab(tab.id);
-        if (origin(loaded.url) !== origin(tab.url)) throw new Error('The preview left the original site');
-      } finally {
+    };
+    checkScope(await frame());
+    if (matches) {
+      // Programmatic injection on a loaded document cannot verify early-JS execution.
+      if (!cssOnly(script) && runAt && runAt !== 'document_idle') {
+        throw new Error('This preview cannot verify JavaScript at document_start or document_end. Use document_idle.');
+      }
+      await validateRegistration({ script, world, matches, excludeMatches, runAt });
+    }
+    // A style-only draft can be replaced without losing scroll, form state or the running overlay.
+    // Standalone edits restore by reloading the current registration, not by reinstalling
+    // a stale snapshot of the old change if the user disabled or updated it during preview.
+    const live = !repair && (!transient || !change) && cssOnly(script) && cssOnly(previous?.script ?? change?.script ?? '');
+    let active = await frame();
+    checkScope(active);
+    let previewId;
+    try {
+      if (live) {
+        await swapInPage(tab.id, { ids, url: active.url, documentId: active.documentId });
+        active = await frame();
+      } else {
         if (change) {
-          await execute(tab.id, `try { sessionStorage.removeItem('mafw:suppress') } catch {}`).catch(() => {});
-          await rotateSuppressToken(changeId);
+          const flag = JSON.stringify(JSON.stringify({ changeId, until: Date.now() + 30000, sig: await suppressToken(changeId) }));
+          await execute(tab.id, `try { sessionStorage.setItem('mafw:suppress', ${flag}) } catch {}`, { documentId: active.documentId });
+        }
+        try {
+          await reloadTab(tab.id);
+          active = await frame();
+        } finally {
+          if (change) {
+            if (active && origin(active.url) === origin(tab.url)) {
+              await execute(tab.id, `try { sessionStorage.removeItem('mafw:suppress') } catch {}`, { documentId: active.documentId }).catch(() => {});
+            }
+            await rotateSuppressToken(changeId);
+          }
         }
       }
-    }
-    if (jobId && !repair) drafts.set(jobId, { tabId:tab.id, ids, script, url:tab.url });
-    await execute(tab.id, changeCode(rt, id, script), { world: world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT' });
-    const previewId = crypto.randomUUID();
-    const result = new Promise((resolve) => previews.set(previewId, resolve));
-    await execute(tab.id, checkerCode(rt, { changeId: id, version: null, check, previewId }));
-    try {
+      checkScope(active);
+      if (jobId && !repair) drafts.set(jobId, { tabId:tab.id, ids, script, url:active.url, documentId:active.documentId });
+      await execute(tab.id, changeCode(rt, id, script), { world: world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT', documentId:active.documentId });
+      previewId = crypto.randomUUID();
+      const result = new Promise((resolve) => previews.set(previewId, resolve));
+      await execute(tab.id, checkerCode(rt, { changeId: id, version: null, check, previewId }), { documentId:active.documentId });
       const report = await withTimeout(result, (check.timeoutMs ?? 6000) + 5000, 'The check did not report');
-      if (!visual || report.status !== 'pass') return report;
-      const frame = () => chrome.webNavigation.getFrame({ tabId:tab.id, frameId:0 });
       const before = await frame();
-      if (!before || before.url !== report.url) throw new Error('The preview page changed. Preview again.');
+      if (!before || before.documentId !== active.documentId || before.url !== report.url) throw new Error('The preview page changed. Preview again.');
+      checkScope(before);
+      if (!visual || report.status !== 'pass') return report;
       const { dataUrl } = await methods.screenshot(await chrome.tabs.get(tab.id));
       if ((await frame())?.documentId !== before.documentId) throw new Error('The preview navigated. Preview again.');
       return { ...report, image:dataUrl };
     } finally {
-      previews.delete(previewId);
+      if (previewId) previews.delete(previewId);
+      if (transient && active?.documentId && origin(active.url) === origin(tab.url)) {
+        await swapInPage(tab.id, {
+          ids, was: [script], forceReload: !live,
+          url: active.url, documentId: active.documentId,
+        });
+      }
     }
   },
 };
@@ -152,23 +187,25 @@ const methods = {
  * place; anything else, or a page whose runtime predates `remove`, gets a reload once the
  * registrations are up to date. Returns 'live' | 'reloaded' | 'skipped'.
  */
-export async function swapInPage(tabId, { ids, was = [], next = null, url = null }) {
+export async function swapInPage(tabId, { ids, was = [], next = null, url = null, documentId = null, forceReload = false }) {
   const tab = tabId == null ? null : await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !await userScriptsAvailable() || !/^https?:/.test(tab.url ?? '')) return 'skipped';
   if (url && origin(tab.url) !== origin(url)) return 'skipped'; // the user went somewhere else
-  if (was.filter((s) => s != null).every(cssOnly)) {
+  if (documentId && (await chrome.webNavigation.getFrame({ tabId, frameId:0 }).catch(() => null))?.documentId !== documentId) return 'skipped';
+  if (!forceReload && (!next?.enabled || cssOnly(next.script)) && was.filter((s) => s != null).every(cssOnly)) {
     const code = takeBackCode(ids);
-    const gone = await Promise.all(['USER_SCRIPT', 'MAIN'].map((world) => execute(tab.id, code, { world }).catch(() => false)));
+    const gone = await Promise.all(['USER_SCRIPT', 'MAIN'].map((world) => execute(tab.id, code, { world, documentId }).catch(() => false)));
     if (gone.every((r) => r === true)) {
       if (next && next.enabled !== false && typeof next.script === 'string') {
         const rt = await loadRuntime();
-        await execute(tab.id, changeCode(rt, next.id, next.script), { world: next.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT' });
-        if (next.check) await execute(tab.id, checkerCode(rt, { changeId: next.id, version: next.version, check: next.check }));
+        await execute(tab.id, changeCode(rt, next.id, next.script), { world: next.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT', documentId });
+        if (next.check) await execute(tab.id, checkerCode(rt, { changeId: next.id, version: next.version, check: next.check }), { documentId });
       }
       return 'live';
     }
   }
   await synced();
+  if (documentId && (await chrome.webNavigation.getFrame({ tabId, frameId:0 }).catch(() => null))?.documentId !== documentId) return 'skipped';
   await reloadTab(tab.id);
   return 'reloaded';
 }
@@ -191,11 +228,12 @@ export async function finishPreview(job, changes) {
     if (!next || !cssOnly(draft.script)) return;
     const tab = await chrome.tabs.get(draft.tabId).catch(() => null);
     if (!tab || origin(tab.url) !== origin(draft.url)) return;
+    const target = { documentId: draft.documentId };
     const code = `globalThis[Symbol.for('mafw.core')]?.adopt?.(${JSON.stringify(draft.ids[0])}, ${JSON.stringify(next.id)})`;
-    await execute(tab.id, code, { world: next.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT' });
-    return execute(tab.id, checkerCode(await loadRuntime(), { changeId: next.id, version: next.version, check: next.check }));
+    await execute(tab.id, code, { ...target, world: next.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT' });
+    return execute(tab.id, checkerCode(await loadRuntime(), { changeId: next.id, version: next.version, check: next.check }), target);
   }
-  return swapInPage(draft.tabId, { ids:draft.ids, was:[draft.script], next, url:draft.url });
+  return swapInPage(draft.tabId, { ids:draft.ids, was:[draft.script], next, url:draft.url, documentId:draft.documentId });
 }
 
 export async function handleRpc({ method, params = {} }, state) {
@@ -220,8 +258,16 @@ export async function handleRpc({ method, params = {} }, state) {
   const tab = await resolveTab(params, state, !!repair);
   // An agent works on one site: if its tab has gone somewhere else (the user navigated, or the agent
   // did), it must not read or script that other site.
-  if (params.jobId && params.url && origin(tab.url) !== origin(params.url)) {
-    throw new Error(`The job's tab is now on ${origin(tab.url) || 'another page'}, not ${origin(params.url)}`);
+  if ((params.jobId || method === 'preview') && params.url && origin(tab.url) !== origin(params.url)) {
+    const target = params.jobId ? "The job's tab" : 'The target tab';
+    throw new Error(`${target} is now on ${origin(tab.url) || 'another page'}, not ${origin(params.url)}`);
   }
-  return methods[method](tab, params, state);
+  if (method !== 'preview') return methods[method](tab, params, state);
+  if (previewTabs.has(tab.id)) throw new Error('Another preview is already running on this tab. Try again when it finishes.');
+  previewTabs.add(tab.id);
+  try {
+    return await methods.preview(tab, params, state);
+  } finally {
+    previewTabs.delete(tab.id);
+  }
 }

@@ -239,10 +239,18 @@ export class Engine {
     const { image, ...result } = await this.hub.rpc('preview', {
       visual: true,
       tabId: body.tabId ?? null, url: body.url || null, changeId: current?.change.id || 'draft--mcp',
-      script: body.script, check: body.check, world: meta.world,
+      script: body.script, check: body.check,
+      matches: meta.matches, excludeMatches: meta.excludeMatches, runAt: meta.runAt, world: meta.world,
     });
     if (result?.status !== 'pass') return { ok: false, result };
     previewBytes(image);
+    if (current) {
+      this.refuseWhileRunning(body.id, 'save');
+      const latest = store.getChange(body.id);
+      if (latest?.change.version !== current.change.version || latest.change.createdAt !== current.change.createdAt) {
+        throw new HttpError('The saved change changed during preview. Preview it again before saving.', 409);
+      }
+    }
     const change = current
       ? store.commitChange(current.change.id, { meta, script: body.script, check: body.check })
       : store.createChange({

@@ -122,6 +122,9 @@ test('pick runs a whole job: agent drafts, previews over RPC, done, commit, undo
   assert.equal(preview.params.jobId, ack.jobId);
   assert.match(preview.params.script, /mafw\.css/);
   assert.deepEqual(preview.params.check, { assert: [{ hidden: '.ad' }] });
+  assert.deepEqual(preview.params.matches, ['https://www.example.com/*']);
+  assert.deepEqual(preview.params.excludeMatches, []);
+  assert.equal(preview.params.runAt, 'document_idle');
 
   const dir = path.join(home, 'jobs', ack.jobId);
   for (const f of ['job.json', 'context.json', 'prompt.md', 'log.jsonl', 'draft/script.js']) assert.ok(fs.existsSync(path.join(dir, f)), f);
@@ -479,6 +482,9 @@ test('done requires the last passing visual preview of these files or an explici
   };
   try {
     const j = await start();
+    j.write('change.json', JSON.stringify({matches:['<all_urls>']}));
+    assert.match((await j.preview()).body.error, /cannot widen/);
+    j.write('change.json', JSON.stringify({matches:[`${new URL(page.url).origin}/*`]}));
     assert.equal((await j.done()).status,409);
     assert.equal((await j.preview()).status,200);
     j.write('script.js','void 1;');

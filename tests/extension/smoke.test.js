@@ -78,6 +78,8 @@ test('gets the key from the native host, proves it, says hello', async () => {
   assert.equal(chrome.extensionId, 'alnanochaieobjjjpppombonnbcolbgn', 'id pinned by the manifest key');
   assert.equal(o, `chrome-extension://${chrome.extensionId}`);
   const hello = await fc.next('hello');
+  assert.match(hello.profileId, /^[0-9a-f]{64}$/);
+  assert.equal(hello.profileId, await chrome.evalInWorker('chrome.storage.local.get("profileId").then(r => r.profileId)'));
   assert.match(hello.extVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(JSON.stringify(hello).includes(TOKEN), false, 'the token itself never goes over the socket');
   // Cached in storage.session, which content scripts cannot read.
@@ -141,6 +143,20 @@ test('rpc: preview runs a draft without the committed version and returns its ch
   });
   assert.equal(failing.status, 'fail');
   assert.equal(failing.failures[0].detail, '1 match');
+  assert.equal(await evaluate(chrome.cdp, page.sessionId, 'getComputedStyle(document.getElementById("ad")).display'), 'none');
+  assert.notEqual(await evaluate(chrome.cdp, page.sessionId, 'getComputedStyle(document.querySelector("h1")).color'), 'rgb(255, 0, 0)');
+});
+
+test('rpc: preview refuses excluded pages and incompatible script timing before changing the tab', async () => {
+  const [{ tabId }] = await fc.rpc('tabs', { site: '127.0.0.1' });
+  const options = { tabId, matches: [`${origin}/*`], check: { assert: [{ exists: 'h1' }] } };
+  await assert.rejects(fc.rpc('preview', {
+    ...options, excludeMatches: [`${origin}/*`], script: `mafw.css('h1 {color:red}');`,
+  }), /not set to run on the preview page/);
+  await assert.rejects(fc.rpc('preview', {
+    ...options, runAt: 'document_start', script: "document.body.dataset.mafwPreview = 'test';",
+  }), /cannot verify JavaScript/);
+  assert.equal(await evaluate(chrome.cdp, page.sessionId, 'document.body.hasAttribute("data-mafw-preview")'), false);
 });
 
 test('mafw.el works in MAIN world under Trusted Types', async () => {
@@ -283,8 +299,10 @@ test('extension reload restores cleared user scripts and reconnects', async () =
   } finally { await settings.close(); }
   await new Promise(resolve => setTimeout(resolve, 400));
   const count = fc.received.filter(m => m.type === 'hello').length;
+  const profileId = await chrome.evalInWorker('chrome.storage.local.get("profileId").then(r => r.profileId)');
   await chrome.evalInWorker('chrome.userScripts.unregister().then(() => { setTimeout(() => chrome.runtime.reload(), 100); })');
   assert.ok(await until(() => fc.received.filter(m => m.type === 'hello').length > count, 12000), 'new worker connects');
+  assert.equal(fc.received.filter(m => m.type === 'hello').at(-1).profileId, profileId, 'same profile on reload');
   assert.deepEqual(await until(async () => {
     const current = await registeredIds();
     return current.length === ids.length && current;

@@ -640,6 +640,17 @@ Draft summary: ${JSON.stringify(review.summary)}` :
     const base = current ? current.change : { name: firstLine(job.prompt, 40) || 'Change', matches: job.url ? [originPattern(job.url)] : [] };
     const { meta, errors: metaErrors } = changeMeta(rawMeta, base);
     errors.push(...metaErrors.map((e) => `draft/${e}`));
+    if (!metaErrors.length) {
+      // The agent may narrow its scope, but a passing preview is not permission to run on
+      // a new site, widen an existing path, or remove a previously approved exclusion.
+      const defaultMatch = job.url ? originPattern(job.url) : null;
+      const prefixes = base.matches.includes(defaultMatch) ? [defaultMatch.slice(0, -1)] : [];
+      if (prefixes.length && new URL(job.url).port) prefixes.push(`${new URL(job.url).origin}/`);
+      if (meta.matches.some((p) => !base.matches.includes(p) && !prefixes.some((prefix) => p.startsWith(prefix))) ||
+          (base.excludeMatches || []).some((p) => !meta.excludeMatches.includes(p))) {
+        errors.push('draft/change.json: keep the original URL scope or narrow it; this job cannot widen it');
+      }
+    }
     const nonvisual = typeof rawMeta?.nonvisualReason === 'string' && rawMeta.nonvisualReason.trim();
     // A rewrite followed by a revert still requires a new preview. Keep this identity
     // separate from the normalized content hash used to reject no-op edits.
@@ -671,7 +682,8 @@ Draft summary: ${JSON.stringify(review.summary)}` :
       const { image, ...result } = await this.rpc(job, 'preview', {
         visual,
         tabId: job.tabId, jobId: job.id, url: job.url, changeId: job.changeId || `draft--${job.id}`,
-        script: draft.script, check: draft.check, world: draft.meta.world,
+        script: draft.script, check: draft.check,
+        matches: draft.meta.matches, excludeMatches: draft.meta.excludeMatches, runAt: draft.meta.runAt, world: draft.meta.world,
       });
       if (!result || typeof result.status !== 'string') throw new Error('The extension returned no check result');
       if (job.status !== 'previewing') throw new HttpError('Preview cancelled', 409);

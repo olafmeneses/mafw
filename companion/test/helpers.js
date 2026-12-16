@@ -36,7 +36,7 @@ export async function startTestDaemon() {
  * resolves once the companion's welcome proof checks out. `proof: 'bad' | 'none'` = an impostor:
  * resolves as soon as the socket is open, and never gets past the challenge.
  */
-export function connectExt(port, { origin = EXTENSION_ORIGIN, onRpc = () => ({}), token, proof = 'good' } = {}) {
+export function connectExt(port, { origin = EXTENSION_ORIGIN, onRpc = () => ({}), token, proof = 'good', profileId = 'a'.repeat(64) } = {}) {
   token ??= homeToken();
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ext`, { headers: { origin } });
   const mine = crypto.randomBytes(32).toString('hex');
@@ -73,11 +73,11 @@ export function connectExt(port, { origin = EXTENSION_ORIGIN, onRpc = () => ({})
   ws.on('message', async (data) => {
     const msg = JSON.parse(data.toString());
     if (msg.type === 'challenge' && proof !== 'none') {
-      const p = proof === 'good' ? hmac(token, `ext|${port}|${msg.nonce}|${mine}`) : 'f'.repeat(64);
-      ws.send(JSON.stringify({ type: 'hello', extVersion: '0.0.0', browser: 'test', nonce: mine, proof: p }));
+      const p = proof === 'good' ? hmac(token, `ext|${port}|${msg.nonce}|${mine}|${profileId}`) : 'f'.repeat(64);
+      ws.send(JSON.stringify({ type: 'hello', extVersion: '0.0.0', browser: 'test', profileId, nonce: mine, proof: p }));
     }
     if (msg.type === 'welcome') {
-      if (msg.proof === hmac(token, `srv|${port}|${mine}|${ext.challenge?.nonce}`)) welcomed.resolve();
+      if (msg.proof === hmac(token, `srv|${port}|${mine}|${ext.challenge?.nonce}|${profileId}`)) welcomed.resolve();
       else welcomed.reject(new Error('bad companion proof'));
       return;
     }

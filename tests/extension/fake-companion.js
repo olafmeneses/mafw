@@ -82,9 +82,9 @@ export async function startFakeCompanion({ token = 'test-token', impostor = fals
         send({ type: 'rpc', id: 'evil-1', method: 'tabs', params: {} });
         return;
       }
-      if (msg.proof !== hmac(token, `ext|${port}|${nonce}|${msg.nonce}`)) return sock?.destroy();
+      if (msg.proof !== hmac(token, `ext|${port}|${nonce}|${msg.nonce}|${msg.profileId}`)) return sock?.destroy();
       authed = true;
-      send({ type: 'welcome', proof: hmac(token, `srv|${port}|${msg.nonce}|${nonce}`) });
+      send({ type: 'welcome', proof: hmac(token, `srv|${port}|${msg.nonce}|${nonce}|${msg.profileId}`) });
       onConnect({ origin });
       return;
     }

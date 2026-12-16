@@ -223,7 +223,7 @@ function changeRow(c) {
   const key = "c:" + c.id;
   const title = c.name || c.prompt || "Untitled change";
   const switcher = h("button", { class:"switch", type:"button", role:"switch", disabled:!S().connected || !!activeJobFor(c.id),
-    "aria-label":stOf(c)==="broken" ? title+" · Check failed" : title, "aria-checked":String(c.enabled !== false),
+    "aria-label":stOf(c)==="broken" ? title+" · "+(c.registrationError || "Check failed") : title, "aria-checked":String(c.enabled !== false),
     onclick:() => { select(key); patchChange(c.id, {enabled:c.enabled === false}); } });
   const actions = h("button", { class:"more", type:"button", "data-key":"act:"+c.id, "aria-label":"Actions for "+title,
     "aria-haspopup":"menu", onclick:() => { select(key); openMenu(); } },
@@ -270,16 +270,19 @@ function historyView(c) {
   }
   const rows = d.history || (c.versions || [c.version]).map(version => ({version, prompt:version === 1 ? c.prompt : null}));
   const status = resultLine(c);
+  const registrationError = c.enabled !== false && c.registrationError;
+  const failure = registrationError ? "Registration failed" : status.bad ? "Check failed" : null;
   const editable = c.site === thisSite() && canModify() && !job && !review;
   const head = h("div",{class:"history-head"},
     h("button",{class:"history-back", "data-key":"back", onclick:backToList},raw(I.back),"Changes"),
     editable && h("button",{class:"chromebtn sm", "data-key":"edit:"+c.id, onclick:()=>openPicker(c.id)},raw(I.pencil),"Edit"));
   const body = h("section",{class:"history","aria-label":"Change history"},head,
     h("h1",{text:c.name || "Untitled change"}),
-    h("div",{class:"health"+(!review && status.bad ? " bad":"")},
-      job ? job.step : review ? "Fix ready to review" : c.enabled === false ? "Off" : status.bad ? "Check failed" : status.text,
+    h("div",{class:"health"+(!review && failure ? " bad":"")},
+      job ? job.step : review ? "Fix ready to review" : c.enabled === false ? "Off" : failure || status.text,
       h("span",{text:c.costUsd == null ? "Cost unknown" : usd(c.costUsd)+" total"})),
-    stOf(c)==="broken" && editable && h("button",{class:"ghost sm",onclick:()=>simple(c.id,
+    registrationError && h("p",{class:"err",role:"alert",text:registrationError+" Turn this change off and back on to retry."}),
+    !registrationError && stOf(c)==="broken" && editable && h("button",{class:"ghost sm",onclick:()=>simple(c.id,
       {type:"mafw/repairNow",changeId:c.id,tabId:ui.tab?.id},"Repair started")},"Repair now"),
     (ui.errors[c.id] || d.error) && h("p",{class:"err",role:"alert",text:ui.errors[c.id] || d.error}));
   if (review?.draft) {
@@ -428,6 +431,8 @@ function buildList() {
   const s = S(), site = thisSite(), out = [];
   const all = changes();
 
+  if (s.profileMismatch) return [notice("broken", "Paired with another browser profile",
+    h("p", { class:"pp-off-p", text:"Use MAFW in the original profile. To move your saved changes here, see “Switch browser profiles” in the README." }))];
   if (needsSetup()) {
     const scripts = s.userScriptsAvailable !== false;
     return [
@@ -773,7 +778,7 @@ function siteChip() {
   el.title = site;
 }
 
-const needsSetup = () => ui.state && (S().userScriptsAvailable === false || (!S().connected && S().hostMissing));
+const needsSetup = () => ui.state && (S().profileMismatch || S().userScriptsAvailable === false || (!S().connected && S().hostMissing));
 function search(open) {
   if (needsSetup()) return;
   ui.searching = open;
@@ -883,7 +888,7 @@ function setState(s) {
   if (s.type) { s = Object.assign({}, s); delete s.type; }
   const previous = ui.state, wasSetup = needsSetup();
   ui.state = s;
-  if (needsSetup() && wasSetup && ["connected","hostMissing","userScriptsAvailable"].every(k => previous?.[k] === s[k])) return;
+  if (needsSetup() && wasSetup && ["connected","profileMismatch","hostMissing","userScriptsAvailable"].every(k => previous?.[k] === s[k])) return;
   ui.pending = {};
   if (s.tab && (!ui.tab || ui.tab.id === s.tab.id)) ui.tab = Object.assign({}, ui.tab, { id: s.tab.id, url: s.tab.url || "" });
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(s)); } catch (_) {}
@@ -936,7 +941,8 @@ async function start() {
   // Paint the last known state at once so nothing jumps when the live state arrives.
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-    if (cached) {
+    // Older popup snapshots predate profile pairing and may contain another profile's jobs.
+    if (cached && "profileMismatch" in cached) {
       ui.state = cached;
       if (cached.tab) ui.tab = { id: cached.tab.id, url: cached.tab.url || "" };
     }
@@ -974,7 +980,7 @@ async function start() {
   setInterval(async () => {
     if (needsSetup() || !S().connected) {
       const current = await send({ type: "mafw/getState", tabId: ui.tab?.id });
-      if (current && "changes" in current && ["connected","hostMissing","userScriptsAvailable"].some(k => current[k] !== S()[k])) setState(current);
+      if (current && "changes" in current && ["connected","profileMismatch","hostMissing","userScriptsAvailable"].some(k => current[k] !== S()[k])) setState(current);
     }
     for (const el of document.querySelectorAll("[data-since]")) el.textContent = elapsed(el.getAttribute("data-since"));
   }, 1000);
