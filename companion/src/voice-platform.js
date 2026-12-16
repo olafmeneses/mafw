@@ -45,14 +45,17 @@ export function modelFiles(engine) {
     ...(engine === 'parakeet' ? ['encoder-model.onnx.data'] : [])];
 }
 
+export const interpreter = (dir, platform = process.platform) =>
+  path.join(dir, platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+
 export function runtime(engine, device, model) {
   const whisper = engine === 'whisper';
   const override = whisper && process.env.MAFW_WHISPER_PYTHON;
   const legacy = path.join(cache(), whisper ? 'voice' : 'parakeet', 'bin/python');
   const dirs = [environment(engine, device)];
   if (device === 'cpu') dirs.push(environment(engine, 'cuda')); // GPU wheels include CPU support.
-  const managed = dirs.find(dir => fs.existsSync(path.join(dir, 'ready')) && fs.existsSync(path.join(dir, 'bin/python')));
-  const python = override || (managed ? path.join(managed, 'bin/python') : fs.existsSync(legacy) ? legacy : null);
+  const managed = dirs.find(dir => fs.existsSync(path.join(dir, 'ready')) && fs.existsSync(interpreter(dir)));
+  const python = override || (managed ? interpreter(managed) : fs.existsSync(legacy) ? legacy : null);
   const local = weights(engine);
   const custom = model ?? (whisper ? process.env.MAFW_WHISPER_MODEL : undefined);
   const hasPython = python && (!path.isAbsolute(python) || fs.existsSync(python));

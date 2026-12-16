@@ -7,6 +7,11 @@ const SEVERITY = { broken: 0, review: 1, run: 2, unknown: 3, ok: 4, off: 5 };
 const CACHE_KEY = "mafw.popup.state";
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
+const desktop = chrome.runtime.getManifest().version_name?.endsWith(' desktop');
+const suffix = MAC ? '.command' : /Win/.test(navigator.platform) ? '.cmd' : '.sh';
+const startHelp = desktop ? 'Run install' + suffix + ' from your extracted MAFW download.' : 'Run this in the MAFW folder.';
+const startCommand = (missing = false) => desktop ? null : cmdLine(missing ? 'npm run setup' : 'npm start');
+
 const ui = {
   voiceNotice: null,
   state: null,          // getState response
@@ -433,12 +438,12 @@ function buildList() {
           onclick: () => chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id }) }))),
       notice(s.connected ? "ok" : "unknown", s.connected ? "2. Companion connected" :
         s.hostMissing ? "2. Install the companion" : "2. Companion not running", s.connected ? null :
-        h("div", { class:"act" }, h("p", { text: s.hostMissing ? "In the MAFW folder, use Node 22.12 or newer." : "Run this in the MAFW folder." }), cmdLine(s.hostMissing ? "npm ci --omit=dev --ignore-scripts && npm start" : "npm start"))),
+        h("div", { class:"act" }, h("p", { text: !desktop && s.hostMissing ? "In the MAFW folder, use Node 22.12 or newer." : startHelp }), startCommand(s.hostMissing))),
       h("div", { class: "listening", text: "Checking automatically…" }),
     ];
   }
   if (!s.connected && s.changes) out.push(notice("broken", "Companion not running",
-    h("div", {class:"act"}, h("p", {text:"Saved changes still run. Run this in the MAFW folder to edit or repair them."}), cmdLine("npm start"), h("div", {class:"listening", text:"Checking automatically…"}))));
+    h("div", {class:"act"}, h("p", {text:"Saved changes still run. " + startHelp}), startCommand(), h("div", {class:"listening", text:"Checking automatically…"}))));
   if (ui.searching) {
     const words = ui.q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = all.filter((c) => matches(c, words));
@@ -919,7 +924,7 @@ async function checkVoice() {
       return;
     }
     if (result.installed === false && !ui.voiceNotice) {
-      ui.voiceNotice = notice("unknown", "Optional offline voice · CPU · ~770 MiB", cmdLine("npm run mafw -- setup-voice"));
+      ui.voiceNotice = notice("unknown", "Optional offline voice · CPU · ~770 MiB", desktop ? h("p", { text: "Run setup-voice" + suffix + " in your MAFW folder." }) : cmdLine("npm run mafw -- setup-voice"));
       if (S().connected && !ui.detail && !ui.searching) list.append(ui.voiceNotice);
       fades();
     }

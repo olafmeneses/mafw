@@ -154,7 +154,7 @@ const methods = {
  */
 export async function swapInPage(tabId, { ids, was = [], next = null, url = null }) {
   const tab = tabId == null ? null : await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab || !userScriptsAvailable() || !/^https?:/.test(tab.url ?? '')) return 'skipped';
+  if (!tab || !await userScriptsAvailable() || !/^https?:/.test(tab.url ?? '')) return 'skipped';
   if (url && origin(tab.url) !== origin(url)) return 'skipped'; // the user went somewhere else
   if (was.filter((s) => s != null).every(cssOnly)) {
     const code = takeBackCode(ids);
@@ -214,7 +214,7 @@ export async function handleRpc({ method, params = {} }, state) {
       .map((t) => ({ tabId: t.id, url: t.url, title: t.title, active: t.active }));
   }
   if (!Object.hasOwn(methods, method)) throw new Error(`Unknown method ${method}`);
-  if (!userScriptsAvailable()) throw new Error('Turn on "Allow user scripts" for MAFW in chrome://extensions');
+  if (!await userScriptsAvailable()) throw new Error('Turn on "Allow user scripts" for MAFW in chrome://extensions');
   const repair = params.jobId && state.jobs?.find(j => j.id === params.jobId && j.kind === 'repair');
   if (repair && method === 'screenshot') throw new Error('Repair previews are off screen');
   const tab = await resolveTab(params, state, !!repair);

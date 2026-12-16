@@ -42,9 +42,12 @@ export function synced() {
   return running ?? Promise.resolve();
 }
 
-export function userScriptsAvailable() {
+export async function userScriptsAvailable() {
   try {
-    return typeof chrome.userScripts?.getScripts === 'function'; // access throws on older Chrome
+    // A worker can retain the API object after access is revoked. Probe a
+    // nonexistent ID to avoid fetching the source of every registered script.
+    await chrome.userScripts.getScripts({ ids: ['mafw-permission-probe'] });
+    return true;
   } catch {
     return false;
   }
@@ -97,7 +100,7 @@ function wanted(rt, change, suppressToken) {
 const toRegistration = ({ fp, code, ...s }) => ({ ...s, js: [{ code: `// mafw:${fp}\n${code()}` }] });
 
 async function apply(changes) {
-  if (!userScriptsAvailable()) return;
+  if (!await userScriptsAvailable()) { installed = null; return; }
   const rt = await loadRuntime();
   if (!installed) {
     installed = new Map();

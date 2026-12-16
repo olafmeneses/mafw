@@ -15,6 +15,10 @@ for (const file of ['companion/src', 'companion/bin', 'extension', 'node_modules
   'SECURITY.md', 'package.json', 'scripts/install.js']) {
   fs.cpSync(file, path.join(dir, file), { recursive: true });
 }
+const manifestPath = path.join(dir, 'extension/manifest.json');
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+manifest.version_name = manifest.version + ' desktop';
+fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 const runtime = windows ? 'node.exe' : 'node';
 fs.copyFileSync(process.execPath, path.join(dir, runtime));
 const licenses = ['LICENSE', '../LICENSE'].map(p => path.resolve(path.dirname(process.execPath), p));

@@ -44,3 +44,9 @@ test('npm shim resolves to Node without interpreting shell characters', t => {
 test('login agent configuration is valid on macOS', { skip: process.platform !== 'darwin' }, () => {
   execFileSync('plutil', ['-lint', '-'], { input: plist() });
 });
+
+test('managed interpreter follows the platform venv layout', async () => {
+  const { interpreter } = await import('../companion/src/voice-platform.js');
+  assert.equal(interpreter('voice', 'win32'), path.join('voice', 'Scripts', 'python.exe'));
+  assert.equal(interpreter('voice', 'darwin'), path.join('voice', 'bin', 'python'));
+});

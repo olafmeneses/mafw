@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { download } from './voice-download.js';
 import { readJson, writeJson } from './files.js';
 import { configFile } from './paths.js';
-import { detectGpu, engines, environment, WHISPER_MIB } from './voice-platform.js';
+import { detectGpu, engines, environment, interpreter, WHISPER_MIB } from './voice-platform.js';
 
 export const USAGE = 'Usage: mafw setup-voice [--accurate|auto|whisper|parakeet|parakeet-int8]';
 const cuda = ['nvidia-cublas-cu12==12.9.3.13', 'nvidia-cudnn-cu12==9.28.1.4', 'nvidia-cuda-nvrtc-cu12==12.9.86'];
@@ -40,12 +40,17 @@ function run(cmd, ...args) {
 }
 
 export async function setupVoice(choice = 'auto', out = console.log) {
-  const gpu = choice === 'auto' ? null : await detectGpu({ setup: true });
+  if (process.platform !== 'linux' && choice === '--accurate')
+    throw new Error('CUDA dictation requires Linux. Use setup-voice for local CPU dictation.');
+  const gpu = choice === 'auto' || process.platform !== 'linux' ? null : await detectGpu({ setup: true });
   const { engine, device, packages } = setupPlan(choice, gpu);
   if (engine === 'whisper' && device === 'cuda') out('Whisper large-v3 uses about 5.4 GiB on disk and 4.3 GiB of VRAM.');
   out(`Preparing ${engine} on ${device.toUpperCase()}…`);
   const dir = environment(engine, device);
-  const python = path.join(dir, 'bin/python');
+  const python = interpreter(dir);
+  if (process.platform !== 'linux') packages.push('sounddevice==0.5.3');
+  if (process.platform === 'darwin' && process.arch === 'x64')
+    packages[packages.indexOf('onnxruntime==1.32.0')] = 'onnxruntime==1.23.2';
   const ready = path.join(dir, 'ready');
   const version = packages.join('\n');
   if (!fs.existsSync(python) || !fs.existsSync(ready) || fs.readFileSync(ready, 'utf8') !== version) {

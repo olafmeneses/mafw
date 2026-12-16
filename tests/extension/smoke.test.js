@@ -270,3 +270,23 @@ test('a listener that cannot prove the key gets ignored, whatever it sends', asy
     await chrome.evalInWorker(`chrome.storage.local.set({ port: ${fc.port} })`);
   }
 });
+
+test('extension reload restores cleared user scripts and reconnects', async () => {
+  const ids = await registeredIds();
+  assert.ok(ids.length > 0);
+  // The command-line load works with Developer mode off, but Chrome disables
+  // an unpacked extension on reload unless this matches a real user's setup.
+  const settings = await openPage(chrome.cdp, 'chrome://extensions');
+  try {
+    assert.ok(await until(() => evaluate(chrome.cdp, settings.sessionId, '!!chrome.developerPrivate').catch(() => false)));
+    await evaluate(chrome.cdp, settings.sessionId, 'chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})');
+  } finally { await settings.close(); }
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const count = fc.received.filter(m => m.type === 'hello').length;
+  await chrome.evalInWorker('chrome.userScripts.unregister().then(() => { setTimeout(() => chrome.runtime.reload(), 100); })');
+  assert.ok(await until(() => fc.received.filter(m => m.type === 'hello').length > count, 12000), 'new worker connects');
+  assert.deepEqual(await until(async () => {
+    const current = await registeredIds();
+    return current.length === ids.length && current;
+  }), ids);
+});

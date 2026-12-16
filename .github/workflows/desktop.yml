@@ -29,6 +29,8 @@ jobs:
       - run: node --test tests/desktop.test.js
       - run: node scripts/bundle.js
       - run: node scripts/test-bundle.js
+      - run: node scripts/test-login.js
+        if: runner.os != 'Linux'
       - run: npm run browser:install
       - run: node --test --test-timeout=90000 tests/e2e/a-hide-prompt.test.js
         env:

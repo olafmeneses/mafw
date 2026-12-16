@@ -605,7 +605,7 @@
         : /image support/i.test(why) ? "Choose a model that can see screenshots."
         : /model unavailable/i.test(why) ? "Choose a connected model and try again."
         : /sign in to/i.test(why) ? "Sign in to a provider in Manage models."
-        : /companion|not connected/i.test(why) ? "Run npm start in the MAFW folder."
+        : /companion|not connected/i.test(why) ? "Open the MAFW toolbar popup for setup instructions."
         : /timed out/i.test(why) ? "The agent ran out of time." : "Couldn’t save this change.";
       $(".fail").innerHTML = esc(summary) + `<details><summary>Details</summary>${esc(why)}</details>`;
       inEl.querySelector(".fail").title = opts.text || "";

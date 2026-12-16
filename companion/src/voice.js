@@ -55,7 +55,7 @@ export class SpeechWorker {
     const env = { ...process.env, HF_HUB_OFFLINE: '1' };
     if (uuid) env.CUDA_VISIBLE_DEVICES = uuid;
     const child = spawn(this.python || python, [path.join(import.meta.dirname, 'dictate.py'), device, model, engine], {
-      stdio: ['pipe', 'pipe', 'ignore'], env,
+      stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, env,
     });
     const worker = this.worker = { child, device, engine, key, remaining };
     const fail = () => worker.pending?.reject(new Error('Speech worker stopped'));
@@ -97,7 +97,7 @@ export class SpeechWorker {
     if (this.worker && (this.worker.key !== key || this.worker.child.killed)) await this.unload();
     let choices = [];
     if (!this.worker) {
-      const gpu = config.device === 'cpu' ? null : await this.probe();
+      const gpu = config.device === 'cpu' || process.platform !== 'linux' ? null : await this.probe();
       choices = candidates(config, gpu).filter(c => this.python || c.installed);
       if (!choices.length) throw new Error(INSTALL);
     }
@@ -148,8 +148,12 @@ const recorders = [
   ['ffmpeg', '-nostdin', '-loglevel', 'error', '-f', 'pulse', '-i', 'default', '-ar', '16000', '-ac', '1', '-f', 's16le', 'pipe:1'],
 ];
 
-function recorder() {
+function recorder(voice) {
   if (process.env.MAFW_RECORDER) return [process.env.MAFW_RECORDER];
+  if (process.platform !== 'linux') {
+    const { engine, model } = settings(voice);
+    return [runtime(engine, 'cpu', model).python, path.join(import.meta.dirname, 'record.py')];
+  }
   for (const [command, ...args] of recorders) {
     for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
       const file = path.join(dir, command);
@@ -198,9 +202,9 @@ export class Recorder {
   start(conn, tabId) {
     if (this.current) throw new Error('Already recording.');
     if (!voiceInstalled(loadConfig().voice)) throw new Error(INSTALL);
-    const [file, ...args] = recorder();
+    const [file, ...args] = recorder(loadConfig().voice);
     return new Promise((resolve, reject) => {
-      const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
       const s = this.current = { conn, tabId, child, chunks: [], bytes: 0, reject };
       const update = fields => this.hub.send(conn, { type: 'voiceLevel', tabId, ...fields });
       const fail = () => {

@@ -73,3 +73,13 @@ test('pure styles run before first paint while their checks wait for the page', 
   assert.equal(store.get('mafw-a.com--style').runAt, 'document_start');
   assert.equal(store.get('mafw-check-a.com--style').runAt, 'document_idle');
 });
+
+test('permission probe detects revocation even when the API object survives', async () => {
+  const { userScriptsAvailable } = await import('../../extension/src/bg/registry.js');
+  const get = chrome.userScripts.getScripts;
+  try {
+    chrome.userScripts.getScripts = async () => { throw new Error('Permission revoked'); };
+    assert.equal(await userScriptsAvailable(), false);
+  } finally { chrome.userScripts.getScripts = get; }
+  assert.equal(await userScriptsAvailable(), true);
+});

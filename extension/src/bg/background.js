@@ -48,11 +48,11 @@ function hookUserScriptMessages() {
 
 // "Allow user scripts" can be switched on while the worker runs; set the world up once it is.
 async function ensureUserScripts() {
-  if (!userScriptsAvailable()) return false;
+  if (!await userScriptsAvailable()) { worldReady = false; return false; }
   if (!worldReady) {
-    worldReady = true;
     hookUserScriptMessages();
     await chrome.userScripts.configureWorld(WORLD);
+    worldReady = true;
   }
   return true;
 }
@@ -145,11 +145,11 @@ async function activeTab() {
   return tab ?? null;
 }
 
-function snapshot(tab) {
+async function snapshot(tab) {
   return {
     connected: link.connected(),
     hostMissing: !link.connected() && nativeHostMissing(), // popup: "Run mafw install"
-    userScriptsAvailable: userScriptsAvailable(),
+    userScriptsAvailable: await userScriptsAvailable(),
     changes: state.changes,
     jobs: state.jobs,
     config: state.config,
@@ -160,13 +160,13 @@ function snapshot(tab) {
 
 async function broadcast() {
   if (popups.size) {
-    const msg = { type: 'mafw/state', ...snapshot(await activeTab()) };
+    const msg = { type: 'mafw/state', ...await snapshot(await activeTab()) };
     for (const port of popups) port.postMessage(msg);
   }
   for (const tabId of pickerTabs) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) { pickerTabs.delete(tabId); continue; }
-    chrome.tabs.sendMessage(tabId, { type: 'mafw/state', ...snapshot(tab) }).catch(() => pickerTabs.delete(tabId));
+    chrome.tabs.sendMessage(tabId, { type: 'mafw/state', ...await snapshot(tab) }).catch(() => pickerTabs.delete(tabId));
   }
 }
 
@@ -277,7 +277,7 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'mafw-popup') return;
   popups.add(port);
   port.onDisconnect.addListener(() => popups.delete(port));
-  ready.then(activeTab).then((tab) => port.postMessage({ type: 'mafw/state', ...snapshot(tab) }));
+  ready.then(activeTab).then(async (tab) => port.postMessage({ type: 'mafw/state', ...await snapshot(tab) }));
 });
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
@@ -343,6 +343,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   for (const key of unsent.keys()) if (key.startsWith(`${tabId} `)) unsent.delete(key);
   forgetTab(tabId);
 });
+
+// Chrome clears user scripts when an extension updates. Wake the new worker
+// immediately so its startup sync can restore registrations before the next visit.
+chrome.runtime.onInstalled.addListener(() => { void ready; });
+chrome.runtime.onStartup.addListener(() => { void ready; });
 
 // ---- keeping the link up ----
 
