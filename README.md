@@ -1,12 +1,28 @@
 # MAFW
 
-[![CI](https://github.com/olafmeneses/mafw/actions/workflows/ci.yml/badge.svg)](https://github.com/olafmeneses/mafw/actions/workflows/ci.yml)
+Press **Alt+M** to tell your coding agent how to change a website. MAFW saves the change in your browser and checks that it still works when you come back.
 
-**Modify Any Fucking Website.** Press **Alt+M**, describe a change and let your coding agent make it stick in your browser. Try “make every code block easier to read” or “hide the recommended posts on this site”.
+## Give this to your coding agent
 
-MAFW saves a script and a check for each change. When a redesign breaks one, you can review a proposed fix. Open the extension to disable, edit or undo changes.
+```text
+Install https://github.com/olafmeneses/mafw on this computer.
+Follow the README’s agent setup steps. Check for an existing install first.
+Verify the companion, then give me the exact extension folder to load
+and walk me through the browser permissions. Leave sign-in and clicks to me.
+```
 
-[Quick start](#quick-start) · [User guide](docs/guide.md) · [Privacy and permissions](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Install manually](#quick-start) · [User guide](docs/guide.md) · [Privacy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+<details>
+<summary>Agent setup steps</summary>
+
+1. **Check the machine.** Identify the OS and CPU architecture, Chrome or Brave 138+, and installed coding CLIs. Check the installed folder in the table below and any existing MAFW service. If the companion already works, reuse it. Keep the user's changes and configuration intact.
+2. **Choose one install path.** Prefer the latest successful Desktop build from this repository's `main` branch. Match the artifact to the table below. With authenticated GitHub CLI access, use `gh run download RUN_ID -R olafmeneses/mafw -n ARTIFACT -D DESTINATION` and extract the inner archive. Run the matching installer from the extracted MAFW folder. If artifacts are unavailable, follow the source instructions in a permanent checkout with Node.js 22.12+ and npm. The installer registers a native messaging host and starts a per-user login service.
+3. **Verify locally.** Run the bundled **status** script or `npm run mafw -- status` from source. Confirm the companion is running. A disconnected browser is expected before the user loads the extension. Never print tokens, prompts or browser data.
+4. **Hand off the browser steps.** Give the user the absolute path to the installed `extension` folder, or the checkout's `extension` folder for a source install. Guide them through [Load the extension](#2-load-the-extension). After they finish, rerun status and confirm **Browser extension connected**. If the user needs to sign in, name the CLI and let them authenticate.
+5. **Leave the first prompt to the user.** Suggest [the example.com test](#3-make-a-change). A live request can share page content with the provider and spend quota.
+
+</details>
 
 ## Quick start
 
@@ -66,5 +82,7 @@ Open [example.com](https://example.com), press **Alt+M**, choose a connected mod
 - **Remove** MAFW from your browser, then run the **uninstall** script beside the installer. From source use `npm run mafw -- uninstall`. This stops the login service and removes browser registration. You can then remove the installed MAFW program folder. Your saved changes in `~/.mafw` and optional voice downloads in `~/.cache/mafw` are preserved.
 
 ## Development
+
+[![CI](https://github.com/olafmeneses/mafw/actions/workflows/ci.yml/badge.svg)](https://github.com/olafmeneses/mafw/actions/workflows/ci.yml)
 
 MAFW is [MIT licensed](LICENSE). The [contributor guide](CONTRIBUTING.md) covers the project layout and tests. The extension includes [Inter](extension/assets/fonts/inter-OFL.txt) and [Geist Mono](extension/assets/fonts/geistmono-OFL.txt) under the SIL Open Font License.
