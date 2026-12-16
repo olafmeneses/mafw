@@ -34,7 +34,8 @@ import net from 'node:net';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { startFixtureServer } from '../fixtures/server.js';
-import { installNative } from '../../companion/src/native.js';
+import { registerHost } from '../../companion/src/windows.js';
+import { installNative, HOST_NAME } from '../../companion/src/native.js';
 
 const require = createRequire(import.meta.url);
 const puppeteer = require('puppeteer-core');
@@ -156,6 +157,10 @@ export async function startHarness({ defaultRepair = 'ask', companion = true, fi
   // Without a companion the extension still finds the host (it says "start the companion", not "install").
   const nativeHome = comp ? comp.home : fs.mkdtempSync(path.join(os.tmpdir(), 'mafw-home-'));
   installNative({ dirs: [nativeDir], mafwHome: nativeHome });
+  // Only on a disposable hosted runner. Windows locates the manifest via HKCU.
+  const ciRegistry = process.platform === 'win32' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+    && process.env.MAFW_TEST_REGISTRY === '1';
+  if (ciRegistry) registerHost(HOST_NAME, path.join(nativeDir, HOST_NAME + '.json'));
   const browser = await launchBrowser(profile, browserArgs);
 
   const swTarget = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'), { timeout: 15000 });
@@ -269,6 +274,7 @@ export async function startHarness({ defaultRepair = 'ask', companion = true, fi
     },
     async close() {
       await browser.close().catch(() => {});
+      if (ciRegistry) registerHost(HOST_NAME, null);
       await comp?.stop().catch(() => {});
       await fixture.close().catch(() => {});
       if (!process.env.MAFW_E2E_KEEP) {

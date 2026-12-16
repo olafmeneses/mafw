@@ -16,7 +16,8 @@
     "start": "node companion/bin/mafw.js start",
     "mafw": "node companion/bin/mafw.js",
     "browser:install": "node tests/chrome.js",
-    "check": "npm test && npm run e2e"
+    "check": "npm test && npm run e2e",
+    "setup": "npm ci --omit=dev --ignore-scripts && node companion/bin/mafw.js install"
   },
   "devDependencies": {
     "@puppeteer/browsers": "^3.3.2",
@@ -30,5 +31,5 @@
     "type": "git",
     "url": "git+https://github.com/olafmeneses/mafw.git"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

@@ -117,8 +117,10 @@ export class Engine {
         else { updateModels(msg); this.flushState(); }
         return modelSettings();
       }
-      case 'voiceStatus': return { installed: voiceInstalled(loadConfig().voice) };
-      case 'voice': return this.recorder.handle(msg, conn);
+      case 'voiceStatus': return process.platform !== 'linux' ? { supported: false } : { installed: voiceInstalled(loadConfig().voice) };
+      case 'voice':
+        if (process.platform !== 'linux') throw new Error('Offline dictation currently requires Linux. Use the system dictation shortcut instead.');
+        return this.recorder.handle(msg, conn);
       case 'pick': {
         if (typeof msg.prompt !== 'string' || !msg.prompt.trim()) throw new Error('Say what should happen');
         if (typeof msg.url !== 'string') throw new Error('Missing url');

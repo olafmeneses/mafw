@@ -1,5 +1,6 @@
 // Agent adapters: how to start each agent CLI, and process-group control.
-import { spawn } from 'node:child_process';
+import { resolveCommand } from './commands.js';
+import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import readline from 'node:readline';
 import { openCodeEnv } from './models.js';
@@ -114,7 +115,12 @@ export function agentCommand(config, { jobDir, promptFile, prompt, choice = null
  * Returns { done: Promise<{code, signal, spawnError}>, kill(), stop() }.
  */
 export function runAgent({ command, args, stdin, cwd, env, onLine, onErr }) {
-  const child = spawn(command, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  ({ command, args } = resolveCommand(command, args));
+  const windows = process.platform === 'win32';
+  if (windows) {
+    for (const key of Object.keys(env)) if (key !== 'PATH' && key.toUpperCase() === 'PATH') delete env[key];
+  }
+  const child = spawn(command, args, { cwd, env, windowsHide: true, detached: !windows, stdio: ['pipe', 'pipe', 'pipe'] });
   let killTimer = null;
   const done = new Promise((resolve) => {
     let spawnError = null;
@@ -137,9 +143,12 @@ export function runAgent({ command, args, stdin, cwd, env, onLine, onErr }) {
 
   function signalGroup(sig) {
     try {
-      process.kill(-child.pid, sig);
+      if (windows) {
+        if (child.exitCode === null && child.signalCode === null)
+          execFileSync(path.join(process.env.SystemRoot, 'System32/taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      } else process.kill(-child.pid, sig);
     } catch {
-      /* already gone */
+      if (windows) child.kill();
     }
   }
   // The timer is not unref'd: a daemon that is shutting down must stay up until the SIGKILL is sent.

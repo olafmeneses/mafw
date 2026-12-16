@@ -1,0 +1,38 @@
+// Build on the target OS using the exact Node runtime that ran the tests.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { compileLauncher } from '../companion/src/windows.js';
+import { REPO_DIR } from '../companion/src/paths.js';
+
+process.chdir(REPO_DIR);
+const windows = process.platform === 'win32';
+const mac = process.platform === 'darwin';
+const dir = path.resolve('dist/MAFW');
+fs.rmSync(dir, { recursive: true, force: true });
+fs.mkdirSync(dir, { recursive: true });
+for (const file of ['companion/src', 'companion/bin', 'extension', 'node_modules/ws', 'LICENSE',
+  'SECURITY.md', 'package.json', 'scripts/install.js']) {
+  fs.cpSync(file, path.join(dir, file), { recursive: true });
+}
+const runtime = windows ? 'node.exe' : 'node';
+fs.copyFileSync(process.execPath, path.join(dir, runtime));
+const licenses = ['LICENSE', '../LICENSE'].map(p => path.resolve(path.dirname(process.execPath), p));
+const license = licenses.find(p => fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes('Node.js'));
+if (license) fs.copyFileSync(license, path.join(dir, 'NODE-LICENSE'));
+else {
+  const res = await fetch('https://raw.githubusercontent.com/nodejs/node/' + process.version + '/LICENSE');
+  if (!res.ok) throw new Error('Cannot fetch Node license');
+  fs.writeFileSync(path.join(dir, 'NODE-LICENSE'), await res.text());
+}
+if (windows) compileLauncher(path.join(dir, 'companion/bin/mafw-host.exe'));
+for (const action of ['install', 'uninstall', 'setup-voice', 'status']) {
+  const cmd = action === 'install' ? 'scripts/install.js' : 'companion/bin/mafw.js ' + action;
+  const wrapper = windows
+    ? '@echo off\r\ncd /d "%~dp0"\r\n".\\node.exe" ' + cmd + '\r\nif errorlevel 1 (pause & exit /b 1)\r\npause\r\n'
+    : '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec ./node ' + cmd + '\n';
+  fs.writeFileSync(path.join(dir, action + (windows ? '.cmd' : mac ? '.command' : '.sh')), wrapper, { mode: 0o755 });
+}
+const archive = 'MAFW-' + process.platform + '-' + process.arch + (windows ? '.zip' : '.tar.gz');
+execFileSync('tar', [windows ? '-acf' : '-czf', archive, 'MAFW'], { cwd: 'dist' });
+console.log('Created dist/' + archive);

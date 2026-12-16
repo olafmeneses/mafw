@@ -1,4 +1,5 @@
 // Probe CLIs outside the synchronous state/ledger path. Never expose credentials or raw CLI output.
+import { resolveCommand } from './commands.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,7 +103,8 @@ export function openCodeEnv(dir) {
 }
 
 const run = (command, args, extra) => new Promise(resolve => {
-  execFile(command, args, { timeout: 12000, maxBuffer: 32*1024*1024, ...extra }, (error, stdout, stderr) =>
+  ({ command, args } = resolveCommand(command, args));
+  execFile(command, args, { windowsHide: true, timeout: 12000, maxBuffer: 32*1024*1024, ...extra }, (error, stdout, stderr) =>
     resolve({ ok: !error, missing: error?.code === 'ENOENT', text: stdout + '\n' + stderr })).stdin?.end();
 });
 
@@ -135,6 +137,11 @@ export const unsupportedAgents = () => [
 ].map(([name, commands, reason]) => ({name, reason, cli:commands.map(executable).find(Boolean) || null}));
 
 function executable(command) {
+  if (process.platform === 'win32') {
+    const resolved = resolveCommand(command, []);
+    if (path.isAbsolute(resolved.command) && fs.existsSync(resolved.command)) return resolved.args[0] || resolved.command;
+    return null;
+  }
   const dirs = command.includes('/') ? [''] : (process.env.PATH || '').split(path.delimiter).filter(Boolean);
   for (const dir of dirs) {
     const file = path.resolve(dir, command);

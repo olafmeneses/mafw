@@ -13,7 +13,7 @@ const HELP = `mafw: your coding agent changes any website
 
   mafw start                 run the companion in the foreground
   mafw status                is it running, is the browser connected
-  mafw install | uninstall   run it as a systemd user service (and install-native)
+  mafw install | uninstall   manage the companion at sign-in and native host
   mafw install-native        let the browser extension get the companion's key
   mafw setup-voice           offline CPU dictation (~770 MiB)
   mafw setup-voice --accurate  Whisper on NVIDIA (~5.4 GiB disk, 4.3 GiB VRAM)
@@ -170,6 +170,12 @@ async function installNative(out, { quiet = false } = {}) {
 // Commands an agent may run inside a job; the rest (install, start, logs of other jobs…) are not its business.
 const JOB_COMMANDS = new Set(['page', 'preview', 'done', 'help', '--help', undefined]);
 
+function service() {
+  if (process.platform === 'darwin') return import('./launchd.js');
+  if (process.platform === 'win32') return import('./windows.js');
+  return import('./systemd.js');
+}
+
 async function start(out) {
   const { startDaemon } = await import('./daemon.js');
   let daemon;
@@ -192,6 +198,8 @@ async function start(out) {
     await daemon.close();
     process.exit(0);
   };
+  if (process.platform === 'win32' && process.env.MAFW_WINDOWS_SERVICE === '1')
+    (await import('./windows.js')).watchService(stop);
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   return new Promise(() => {});
@@ -218,13 +226,14 @@ export async function main(argv, out = (s) => console.log(s)) {
     }
     case 'install': {
       const code = await installNative(out);
-      const systemd = await import('./systemd.js');
-      systemd.install(out);
-      return code;
+      if (code) return code;
+      await (await service()).install(out);
+      out('Load unpacked from ' + path.join(REPO_DIR, 'extension'));
+      out('Enable Allow user scripts, then press Alt+M on a website.');
+      return 0;
     }
     case 'uninstall': {
-      const systemd = await import('./systemd.js');
-      systemd.uninstall(out);
+      await (await service()).uninstall(out);
       const { uninstallNative } = await import('./native.js');
       for (const file of uninstallNative()) out(`Removed ${file}`);
       return 0;

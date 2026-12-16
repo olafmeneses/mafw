@@ -1,6 +1,7 @@
 // Native messaging: how the extension gets the companion's key without the user copying anything.
 // Chrome starts the host named HOST_NAME only for the origins in its manifest (our pinned extension id),
 // so no web page, other extension or other local user can ask it for the key.
+import { buildLauncher, registerHost } from './windows.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,7 @@ export function browserDirs(platform = process.platform, homeDir = os.homedir())
  */
 export function nativeDirs({ platform, homeDir } = {}) {
   if (process.env.MAFW_NATIVE_DIRS) return process.env.MAFW_NATIVE_DIRS.split(path.delimiter).filter(Boolean);
+  if ((platform ?? process.platform) === 'win32') return [path.join(home(), 'NativeMessagingHosts')];
   return browserDirs(platform, homeDir).filter((d) => fs.existsSync(d)).map((d) => path.join(d, 'NativeMessagingHosts'));
 }
 
@@ -75,18 +77,24 @@ function writeIfChanged(file, text, mode) {
  * Write the host script and its manifest into every NativeMessagingHosts dir. Idempotent.
  * Returns [{ file, changed }] for the manifests.
  */
-export function installNative({ dirs = nativeDirs(), mafwHome = home() } = {}) {
+export function installNative(options = {}) {
+  const { dirs = nativeDirs(), mafwHome = home() } = options;
   fs.mkdirSync(mafwHome, { recursive: true, mode: 0o700 });
-  const script = path.join(mafwHome, 'mafw-native');
-  writeIfChanged(script, hostScript(mafwHome), 0o700);
+  const windows = process.platform === 'win32';
+  const script = windows ? buildLauncher(mafwHome) : path.join(mafwHome, 'mafw-native');
+  if (!windows) writeIfChanged(script, hostScript(mafwHome), 0o700);
   const text = JSON.stringify(hostManifest(script), null, 2) + '\n';
   return dirs.map((dir) => {
     const file = path.join(dir, `${HOST_NAME}.json`);
-    return { file, changed: writeIfChanged(file, text, 0o644) };
+    const changed = writeIfChanged(file, text, 0o644);
+    if (windows && !options.dirs && !process.env.MAFW_NATIVE_DIRS) registerHost(HOST_NAME, file);
+    return { file, changed };
   });
 }
 
-export function uninstallNative({ dirs = nativeDirs() } = {}) {
+export function uninstallNative(options = {}) {
+  const { dirs = nativeDirs() } = options;
+  if (process.platform === 'win32' && !options.dirs && !process.env.MAFW_NATIVE_DIRS) registerHost(HOST_NAME, null);
   const removed = [];
   for (const dir of dirs) {
     const file = path.join(dir, `${HOST_NAME}.json`);
