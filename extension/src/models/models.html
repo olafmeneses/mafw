@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Models · MAFW</title>
+  <link rel="stylesheet" href="models.css">
+  <script src="../shared/controls.js"></script>
+  <script src="../shared/providers.js"></script>
+  <script type="module" src="models.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../../icons/48.png" width="30" height="30" alt="">MAFW <span>/</span> Settings
+    </header>
+    <div class="title">
+      <h1>Models</h1>
+      <button id="add" class="silver" disabled><b>+</b> Add model</button>
+    </div>
+    <p>Choose what appears in the command bar. Each site remembers your last choice.</p>
+    <section>
+      <aside>
+        <h2>Providers</h2>
+        <nav aria-label="Providers"></nav>
+        <div id="default"></div>
+        <details><summary>Other agents</summary><div id="unsupported"></div></details>
+        <p>Saved locally in<br><code>~/.mafw/config.json</code></p>
+      </aside>
+      <article aria-live="polite">Checking local CLIs…</article>
+    </section>
+  </main>
+  <dialog>
+    <form>
+      <h2>Add model</h2>
+      <p>Use an exact model ID your CLI accepts. MAFW will keep it through refreshes.</p>
+      <div class="field"><span id="provider-title">Provider</span>
+        <button type="button" id="provider" aria-haspopup="listbox" aria-labelledby="provider-title provider" aria-controls="choices" aria-expanded="false"></button>
+        <div id="choices" role="listbox" aria-label="Provider" hidden></div></div>
+      <label>Model ID<input name="model" required maxlength="128" autocomplete="off" spellcheck="false" placeholder="model-id"></label>
+      <output></output>
+      <footer><button type="button" id="cancel">Cancel</button><button class="silver">Add model</button></footer>
+    </form>
+  </dialog>
+  <div role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "MAFW",
+  "short_name": "MAFW",
+  "description": "Point at anything on any website and have your coding agent change it. Changes stay, and get repaired when the site breaks them.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzV1QNHS/nwo3OF21RF6CM3/YlGkPFYiN1y7vHFj3ba5s7gAEBlaZr/Fpgdw4xglJTXxeEMIPm9zCjU+0igjQUuUHCPBYhfruU1l7zu+7IRTvqm2je/ERBe8P9FTejICvtS5vNAD1v0h0hjBIg15DzmceH8MzV825YJuGPXy7u+7tbvm9ewicg3MBFN1exDdM5VDJ0zjmiPeXG2HP9gRbjlYafy/NJjnf1Wt9q7s4+yazRHGGgJlaAXi67oN5IdaJ9m6JyzjFY8M45i2lVxu7Yul4xVt3LP3lzlgcwcOBDmBwiYU1wAr7/u8Duio4dzJRTQOiBkHjDjYJjMoId+lYpQIDAQAB",
+  "minimum_chrome_version": "135",
+  "permissions": ["userScripts", "scripting", "storage", "tabs", "activeTab", "alarms", "webNavigation", "nativeMessaging"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "src/bg/background.js", "type": "module" },
+  "options_ui": { "page": "src/models/models.html", "open_in_tab": true },
+  "action": { "default_popup": "src/popup/popup.html", "default_title": "MAFW" },
+  "commands": {
+    "toggle-picker": { "suggested_key": { "default": "Alt+M" }, "description": "Pick something on this page" }
+  },
+  "web_accessible_resources": [{ "resources": ["assets/fonts/*"], "matches": ["<all_urls>"] }],
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

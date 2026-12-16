@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Chrome extension identity (DER)"
+condition = "AND"
+paths = ['extension/manifest\.json$']
+regexes = ['^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzV1QNHS/nwo3OF21RF6CM3/YlGkPFYiN1y7vHFj3ba5s7gAEBlaZr/Fpgdw4xglJTXxeEMIPm9zCjU\+0igjQUuUHCPBYhfruU1l7zu\+7IRTvqm2je/ERBe8P9FTejICvtS5vNAD1v0h0hjBIg15DzmceH8MzV825YJuGPXy7u\+7tbvm9ewicg3MBFN1exDdM5VDJ0zjmiPeXG2HP9gRbjlYafy/NJjnf1Wt9q7s4\+yazRHGGgJlaAXi67oN5IdaJ9m6JyzjFY8M45i2lVxu7Yul4xVt3LP3lzlgcwcOBDmBwiYU1wAr7/u8Duio4dzJRTQOiBkHjDjYJjMoId\+lYpQIDAQAB$']
+
+[[allowlists]]
+description = "Pinned Whisper tokenizer checksum"
+condition = "AND"
+paths = ['companion/src/voice\-download\.js$']
+regexes = ['^6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca$']

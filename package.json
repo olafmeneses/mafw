@@ -1,0 +1,34 @@
+{
+  "name": "mafw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Modify Any Fucking Website: your coding agent changes any website, and keeps the changes working.",
+  "bin": {
+    "mafw": "companion/bin/mafw.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test \"companion/test/*.test.js\" tests/extension/unit.test.js tests/extension/registry.test.js tests/extension/selector.test.js",
+    "e2e": "node --test --test-concurrency=1 tests/extension/smoke.test.js \"tests/e2e/*.test.js\"",
+    "start": "node companion/bin/mafw.js start",
+    "mafw": "node companion/bin/mafw.js",
+    "browser:install": "node tests/chrome.js",
+    "check": "npm test && npm run e2e"
+  },
+  "devDependencies": {
+    "@puppeteer/browsers": "^3.3.2",
+    "linkedom": "^0.18.15",
+    "puppeteer-core": "^26.1.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/olafmeneses/mafw.git"
+  },
+  "license": "UNLICENSED"
+}

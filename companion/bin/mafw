@@ -1,0 +1,3 @@
+#!/bin/sh
+# Lets agents call `mafw` (the daemon puts this directory first on their PATH).
+exec "${MAFW_NODE:-node}" "$(dirname "$0")/mafw.js" "$@"

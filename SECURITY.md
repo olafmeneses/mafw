@@ -1,0 +1,19 @@
+# Security and privacy
+
+MAFW runs a local companion and a browser extension. Treat the companion, your chosen CLI and its provider as part of the trust boundary.
+
+## What gets access
+
+- **Sites and tabs.** The extension requests access to all URLs so you can select elements, capture the active tab and run saved scripts on matching sites. A saved change can read and modify content on every page it matches, even while the companion is stopped. Disable it in the popup or remove the extension to stop future injections. Reload affected tabs.
+- **Native messaging.** Chrome launches a local helper to connect the extension to the companion on loopback (default port 47771). The key in the extension manifest is public and keeps its ID stable. The companion token in `~/.mafw/token` is private.
+- **Coding agents.** Jobs can inspect and interact with a live tab. Prompts, page context, URLs, selected elements, screenshots and model output can reach your CLI provider and be retained under its policies. A page may contain misleading instructions. Avoid sensitive tabs, use a separate browser profile for testing and review changes before relying on them.
+- **Repairs.** The default is **Ask**. A repair can open a page in another window and use agent quota before approval. Choose **Off** to report breakage without starting a repair.
+- **Microphone.** Optional dictation records through the local companion. Model setup downloads dependencies and weights. Transcription runs locally. A submitted transcript becomes part of the agent prompt.
+
+## Local data
+
+Protect `~/.mafw/` as private. It can contain configuration, prompts, scripts, job history, screenshots and authentication material. Custom command adapters run with your account's permissions. Only use adapters you trust. Removing the extension does not erase the companion's data or your provider's records.
+
+## Report a security issue
+
+Contact [@olafmeneses](https://x.com/olafmeneses) privately to arrange a secure channel. Share the affected version, potential impact and a minimal example using synthetic data. Keep credentials, raw browser profiles, screenshots of private pages and exploit details out of public issues.
