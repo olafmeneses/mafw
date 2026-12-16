@@ -17,7 +17,7 @@ globalThis.chrome = {
     unregister: async ({ ids }) => { ops.push(['unregister', ...ids]); for (const id of ids) store.delete(id); },
   },
 };
-const { syncChanges, suppressToken, rotateSuppressToken } = await import('../../extension/src/bg/registry.js');
+const { syncChanges, suppressToken, rotateSuppressToken, registrationError, validateRegistration } = await import('../../extension/src/bg/registry.js');
 
 const change = (id, over = {}) => ({
   id, matches: ['https://a.com/*'], world: 'USER_SCRIPT', runAt: 'document_idle', enabled: true, version: 1,
@@ -82,4 +82,33 @@ test('permission probe detects revocation even when the API object survives', as
     assert.equal(await userScriptsAvailable(), false);
   } finally { chrome.userScripts.getScripts = get; }
   assert.equal(await userScriptsAvailable(), true);
+});
+
+test('preflight registers only a no-op with the draft settings and unregisters it', async () => {
+  const register = chrome.userScripts.register;
+  let probe;
+  chrome.userScripts.register = async (scripts) => { [probe] = scripts; await register(scripts); };
+  const draft = change('a.com--preflight', { excludeMatches: ['https://a.com/private/*'], world: 'MAIN' });
+  try { await validateRegistration(draft); } finally { chrome.userScripts.register = register; }
+  assert.deepEqual(probe.matches, draft.matches);
+  assert.deepEqual(probe.excludeMatches, draft.excludeMatches);
+  assert.equal(probe.world, 'MAIN');
+  assert.equal(probe.runAt, 'document_start');
+  assert.deepEqual(probe.js, [{ code: 'void 0;' }]);
+  assert.equal(store.has(probe.id), false);
+});
+
+test('failed registration is exposed per change and clears once Chrome accepts it', async () => {
+  const register = chrome.userScripts.register;
+  const invalid = change('a.com--rejected');
+  const valid = change('a.com--accepted');
+  chrome.userScripts.register = async (scripts) => {
+    if (scripts.some(s => s.id === `mafw-${invalid.id}`)) throw new Error('Rejected test registration');
+    return register(scripts);
+  };
+  try { await syncChanges([invalid, valid]); } finally { chrome.userScripts.register = register; }
+  assert.match(registrationError(invalid.id), /Rejected test registration/);
+  assert.equal(registrationError(valid.id), null);
+  await syncChanges([invalid, valid]);
+  assert.equal(registrationError(invalid.id), null);
 });

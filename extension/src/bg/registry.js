@@ -4,11 +4,19 @@
 import { loadRuntime, hash, changeCode, checkerCode, cssOnly } from './code.js';
 
 const PREFIX = 'mafw-';
+const PROBE_PREFIX = 'registration-probe-';
+const activeProbes = new Set();
 let installed = null; // Map scriptId -> fingerprint
 let latest = null;
 let running = null;
 let lastApplied = [];  // the change list last applied (to re-register after a token rotation)
 let tokens = null;     // changeId -> suppress token (storage.local "suppressTokens", see code.js)
+const failed = new Map(); // scriptId -> { changeId, message }
+let syncFailure = null;
+
+export function registrationError(changeId) {
+  return syncFailure ?? [...failed.values()].find((f) => f.changeId === changeId)?.message ?? null;
+}
 
 function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -61,11 +69,15 @@ export function syncChanges(changes) {
       while (latest) {
         const next = latest;
         latest = null;
-        await apply(next);
+        try {
+          await apply(next);
+          syncFailure = null;
+        } catch (err) {
+          installed = null; // re-read the real registrations next time
+          syncFailure = `Chrome could not synchronize saved changes: ${err.message}`;
+          console.error('mafw: userScripts sync failed', err);
+        }
       }
-    } catch (err) {
-      installed = null; // re-read the real registrations next time
-      console.error('mafw: userScripts sync failed', err);
     } finally {
       running = null;
     }
@@ -73,40 +85,69 @@ export function syncChanges(changes) {
   return running;
 }
 
-function wanted(rt, change, suppressToken) {
-  const base = {
+function scope(change) {
+  return {
     matches: change.matches,
     ...(change.excludeMatches?.length && { excludeMatches: change.excludeMatches }),
   };
+}
+
+function scriptOptions(change) {
+  return {
+    ...scope(change),
+    world: change.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT',
+    // Style-only changes can paint with the page.
+    runAt: cssOnly(change.script) ? 'document_start' : change.runAt ?? 'document_idle',
+  };
+}
+
+// Let Chrome validate the same settings used at install time, without allowing the draft to run
+// in other matching tabs. The probe is only a no-op, even if the worker stops before cleanup.
+export async function validateRegistration(change) {
+  const id = `${PROBE_PREFIX}${crypto.randomUUID()}`;
+  activeProbes.add(id);
+  try {
+    try {
+      await chrome.userScripts.register([{ id, ...scriptOptions(change), js: [{ code: 'void 0;' }] }]);
+    } catch (err) {
+      throw new Error(`Chrome rejected the draft's registration settings: ${err.message}`);
+    }
+    await chrome.userScripts.unregister({ ids: [id] });
+  } finally {
+    activeProbes.delete(id);
+  }
+}
+
+function wanted(rt, change, suppressToken) {
   const inputs = JSON.stringify([rt.hash, cssOnly(change.script), change.script, change.check, change.matches, change.excludeMatches,
     change.world, change.runAt, change.version, suppressToken]);
   const fp = hash(inputs);
   const scripts = [{
-    id: `${PREFIX}${change.id}`, fp, ...base,
-    world: change.world === 'MAIN' ? 'MAIN' : 'USER_SCRIPT',
-    // Style-only changes can paint with the page. Check after the page has loaded.
-    runAt: cssOnly(change.script) ? 'document_start' : change.runAt ?? 'document_idle',
+    id: `${PREFIX}${change.id}`, changeId: change.id, fp, ...scriptOptions(change),
     code: () => changeCode(rt, change.id, change.script ?? '', { suppressToken }),
   }];
   if (change.check?.assert?.length) {
     scripts.push({
-      id: `${PREFIX}check-${change.id}`, fp, ...base, world: 'USER_SCRIPT', runAt: 'document_idle',
+      id: `${PREFIX}check-${change.id}`, changeId: change.id, fp, ...scope(change), world: 'USER_SCRIPT', runAt: 'document_idle',
       code: () => checkerCode(rt, { changeId: change.id, version: change.version, check: change.check, suppressToken }),
     });
   }
   return scripts;
 }
 
-const toRegistration = ({ fp, code, ...s }) => ({ ...s, js: [{ code: `// mafw:${fp}\n${code()}` }] });
+const toRegistration = ({ fp, code, changeId, ...s }) => ({ ...s, js: [{ code: `// mafw:${fp}\n${code()}` }] });
 
 async function apply(changes) {
-  if (!await userScriptsAvailable()) { installed = null; return; }
+  if (!await userScriptsAvailable()) { installed = null; failed.clear(); return; }
   const rt = await loadRuntime();
   if (!installed) {
     installed = new Map();
+    const staleProbes = [];
     for (const s of await chrome.userScripts.getScripts()) {
       if (s.id.startsWith(PREFIX)) installed.set(s.id, /^\/\/ mafw:(\S+)/.exec(s.js?.[0]?.code ?? '')?.[1]);
+      else if (s.id.startsWith(PROBE_PREFIX) && !activeProbes.has(s.id)) staleProbes.push(s.id);
     }
+    if (staleProbes.length) await chrome.userScripts.unregister({ ids: staleProbes });
   }
   lastApplied = changes;
   const t = await loadTokens();
@@ -121,11 +162,13 @@ async function apply(changes) {
   if (newTokens) await chrome.storage.local.set({ suppressTokens: t });
 
   const remove = [...installed.keys()].filter((id) => !want.has(id));
+  for (const id of failed.keys()) if (!want.has(id)) failed.delete(id);
   const add = [];
   const update = [];
   for (const [id, s] of want) {
     if (!installed.has(id)) add.push(s);
     else if (installed.get(id) !== s.fp) update.push(s);
+    else failed.delete(id);
   }
   if (remove.length) {
     await chrome.userScripts.unregister({ ids: remove });
@@ -139,7 +182,7 @@ async function apply(changes) {
 // one so a single broken change cannot block the others.
 async function batch(method, scripts) {
   if (!scripts.length) return;
-  const done = (s) => installed.set(s.id, s.fp);
+  const done = (s) => { installed.set(s.id, s.fp); failed.delete(s.id); };
   try {
     await chrome.userScripts[method](scripts.map(toRegistration));
     scripts.forEach(done);
@@ -149,6 +192,7 @@ async function batch(method, scripts) {
         await chrome.userScripts[method]([toRegistration(s)]);
         done(s);
       } catch (err) {
+        failed.set(s.id, { changeId: s.changeId, message: `Chrome could not ${method} this change: ${err.message}` });
         console.warn(`mafw: could not ${method} ${s.id}:`, err.message);
       }
     }

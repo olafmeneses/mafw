@@ -89,6 +89,11 @@ gives the agent a few commands to see and touch the live tab (`mafw page query|h
 `mafw preview --visual`, `mafw done`). The last preview must pass and capture the latest draft.
 Keep the tab active for capture. Repairs use a separate unfocused window that closes after review
 is ready. Only a change with a written `nonvisualReason` in its draft can skip the screenshot.
+An agent job can narrow its URL scope, but it cannot widen it. Preview checks one matching page,
+not every page where the change runs. JavaScript drafts use `document_idle` because preview cannot
+verify earlier injection. Already-saved early scripts still run, and CSS-only changes can paint at
+`document_start`. A standalone MCP preview restores the page once it finishes. After saving a new
+change through MCP, reload the page to see it.
 
 Claude Code can run `mafw` and write its draft. Codex uses a sandbox with localhost access.
 Antigravity and OpenCode return structured drafts and review their previews on a second turn.

@@ -10,10 +10,12 @@ const DEFAULT_PORT = 47771;
 const ACK_TIMEOUT_MS = 10000;
 const AUTH_TIMEOUT_MS = 5000;
 const CLOSE_UNAUTHORIZED = 4401;
+const CLOSE_OTHER_PROFILE = 4403;
 
-export function createLink({ onMessage, onStatus }) {
+export function createLink({ onMessage, onStatus, profileId }) {
   let ws = null;
   let authed = false;
+  let profileMismatch = false;
   let port = null;      // set by setPort (storage.local "port"); else the port the native host reports
   let backoff = 500;
   let retryTimer = null;
@@ -54,18 +56,20 @@ export function createLink({ onMessage, onStatus }) {
       let msg;
       try { msg = JSON.parse(data); } catch { return; }
       if (!authed) {
-        if (msg?.type === 'challenge' && !expect && typeof msg.nonce === 'string') {
+        if (msg?.type === 'challenge' && !expect && typeof msg.nonce === 'string' && /^[0-9a-f]{64}$/.test(msg.nonce)) {
           const mine = randomHex();
-          expect = hmacHex(key.token, `srv|${target}|${mine}|${msg.nonce}`);
-          const proof = await hmacHex(key.token, `ext|${target}|${msg.nonce}|${mine}`);
+          expect = hmacHex(key.token, `srv|${target}|${mine}|${msg.nonce}|${profileId}`);
+          const proof = await hmacHex(key.token, `ext|${target}|${msg.nonce}|${mine}|${profileId}`);
           if (ws === sock && sock.readyState === WebSocket.OPEN) {
             sock.send(JSON.stringify({
-              type: 'hello', extVersion: chrome.runtime.getManifest().version, browser: navigator.userAgent, nonce: mine, proof,
+              type: 'hello', extVersion: chrome.runtime.getManifest().version, browser: navigator.userAgent, profileId, nonce: mine, proof,
             }));
           }
         } else if (msg?.type === 'welcome' && expect && sameHex(msg.proof, await expect)) {
+          if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
           clearTimeout(authTimer);
           authed = true;
+          profileMismatch = false;
           backoff = 500;
           pingTimer = setInterval(() => send({ type: 'ping' }), 20000);
           onStatus(true);
@@ -86,6 +90,11 @@ export function createLink({ onMessage, onStatus }) {
       // The companion did not accept our proof: the token changed (or this is not our companion).
       if (code === CLOSE_UNAUTHORIZED) forgetKey();
       drop();
+      // Only a status hint: an unauthenticated listener must never clear local data.
+      if (code === CLOSE_OTHER_PROFILE && !profileMismatch) {
+        profileMismatch = true;
+        onStatus(false);
+      }
       retryTimer = setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 5000);
     };
@@ -134,5 +143,5 @@ export function createLink({ onMessage, onStatus }) {
     connect();
   }
 
-  return { connect, send, request, setPort, connected };
+  return { connect, send, request, setPort, connected, profileMismatch: () => profileMismatch };
 }

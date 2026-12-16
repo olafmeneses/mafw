@@ -3,8 +3,8 @@ import { voice, discardVoice, voiceLevel } from './voice.js';
 // MAFW service worker: companion link, userScripts registry, check results, badge, picker/popup messages.
 // All listeners are registered synchronously at top level (MV3); handlers await `ready`.
 import { createLink } from './link.js';
-import { nativeHostMissing } from './auth.js';
-import { syncChanges, userScriptsAvailable } from './registry.js';
+import { nativeHostMissing, randomHex } from './auth.js';
+import { registrationError, syncChanges, userScriptsAvailable } from './registry.js';
 import { recordResult, forgetTab, refreshBadge, refreshAllBadges } from './badge.js';
 import { handleRpc, finishPreview, settlePreview, captureTab, swapInPage } from './rpc.js';
 import { releaseJobTab } from './tabs.js';
@@ -21,7 +21,7 @@ const requests = new Map(); // jobId -> {prompt, changeId, selectors}: what the 
 let worldReady = false;
 let messagesHooked = false;
 
-const link = createLink({ onMessage: onCompanionMessage, onStatus });
+let link;
 
 function onStatus(up) {
   if (!up) voiceLevel({ error: 'Companion disconnected.' });
@@ -32,10 +32,17 @@ function onStatus(up) {
 hookUserScriptMessages(); // synchronously at top level, so a check result can wake the worker
 
 const ready = (async () => {
-  const saved = await chrome.storage.local.get(['state', 'port']);
-  if (saved.state) state = saved.state;
+  const saved = await chrome.storage.local.get(['state', 'port', 'profileId']);
+  let profileId = saved.profileId;
+  if (typeof profileId !== 'string' || !/^[0-9a-f]{64}$/.test(profileId)) {
+    // Not synced between profiles. Before pairing existed, a cached script could belong
+    // to any browser; don't reinstall it until this profile gets authenticated state.
+    profileId = randomHex();
+    await chrome.storage.local.set({ profileId, state: null });
+  } else if (saved.state) state = saved.state;
+  link = createLink({ onMessage: onCompanionMessage, onStatus, profileId });
   link.setPort(saved.port);
-  if (await ensureUserScripts()) syncChanges(state.changes);
+  if (await ensureUserScripts()) await syncChanges(state.changes);
   await chrome.action.setBadgeTextColor({ color: '#ffffff' });
   await refreshAllBadges(state.changes);
 })().catch((err) => console.error('mafw: startup', err));
@@ -82,7 +89,7 @@ async function applyState({ changes = [], jobs = [], config = {}, costs = null }
   const previous = state.changes;
   state = { changes, jobs, config, costs };
   await chrome.storage.local.set({ state });
-  if (await ensureUserScripts()) syncChanges(changes);
+  if (await ensureUserScripts()) await syncChanges(state.changes);
   for (const job of jobs) releaseJobTab(job);
   for (const old of previous) {
     const next = changes.find(c => c.id === old.id);
@@ -151,9 +158,13 @@ async function activeTab() {
 async function snapshot(tab) {
   return {
     connected: link.connected(),
+    profileMismatch: link.profileMismatch(),
     hostMissing: !link.connected() && nativeHostMissing(), // popup: "Run mafw install"
     userScriptsAvailable: await userScriptsAvailable(),
-    changes: state.changes,
+    changes: state.changes.map(change => {
+      const error = change.enabled && registrationError(change.id);
+      return error ? { ...change, status: 'broken', registrationError: error } : change;
+    }),
     jobs: state.jobs,
     config: state.config,
     costs: state.costs,
@@ -199,7 +210,7 @@ const handlers = {
   'mafw/voiceStatus': () => link.request({ type: 'voiceStatus' }),
   'mafw/voice': (msg, sender) => voice(link, msg.action, sender.tab.id),
   'mafw/getState': async (msg, sender) => {
-    if (!worldReady && await ensureUserScripts()) syncChanges(state.changes);
+    if (!worldReady && await ensureUserScripts()) await syncChanges(state.changes);
     if (!link.connected()) await link.connect(); // e.g. right after `mafw install`
     const tab = msg.tabId != null ? await chrome.tabs.get(msg.tabId).catch(() => null) : sender.tab ?? await activeTab();
     return snapshot(tab);
@@ -355,7 +366,7 @@ chrome.runtime.onStartup.addListener(() => { void ready; });
 // ---- keeping the link up ----
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && 'port' in changes) link.setPort(changes.port.newValue);
+  if (area === 'local' && 'port' in changes) ready.then(() => link.setPort(changes.port.newValue));
 });
 
 chrome.alarms.create('mafw-link', { periodInMinutes: 0.5 });
