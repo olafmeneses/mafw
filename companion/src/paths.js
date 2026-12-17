@@ -19,4 +19,6 @@ export const changeDir = (id) => path.join(changesDir(), id);
 export const jobsDir = () => path.join(home(), 'jobs');
 export const jobDir = (id) => path.join(jobsDir(), id);
 
-export const VERSION = JSON.parse(fs.readFileSync(path.join(REPO_DIR, 'package.json'), 'utf8')).version;
+const packageInfo = JSON.parse(fs.readFileSync(path.join(REPO_DIR, 'package.json'), 'utf8'));
+export const VERSION = packageInfo.version;
+export const BUILD_ID = packageInfo.mafwBuild || null;

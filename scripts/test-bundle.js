@@ -1,4 +1,4 @@
-// Exercise the shipped runtime outside the repository, without a real agent or user profile.
+// Exercise the downloadable installer and shipped runtime without a real agent or browser profile.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,33 +7,87 @@ import net from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'MAFW bundle '));
-const archive = fs.readdirSync('dist').find(f => /\.(zip|tar.gz)$/.test(f));
-execFileSync('tar', ['-xf', path.resolve('dist', archive)], { cwd: root });
-const cwd = path.join(root, 'MAFW');
-const node = path.join(cwd, path.basename(process.execPath));
-const env = { ...process.env, MAFW_HOME: path.join(root, 'home'), MAFW_TEST_NO_PROBES: '1',
-  MAFW_NATIVE_DIRS: path.join(root, 'hosts') };
-const reserve = net.createServer().listen(0, '127.0.0.1');
-await once(reserve, 'listening');
-const port = reserve.address().port;
-reserve.close();
-fs.mkdirSync(env.MAFW_HOME);
-fs.writeFileSync(path.join(env.MAFW_HOME, 'config.json'), JSON.stringify({ port }));
-const cli = 'companion/bin/mafw.js';
-const child = spawn(node, [cli, 'start'], { cwd, env, stdio: 'inherit' });
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'MAFW setup test '));
+const dist = path.resolve('dist');
+const staged = path.join(dist, 'MAFW');
+const pkg = JSON.parse(fs.readFileSync(path.join(staged, 'package.json'), 'utf8'));
+assert.match(pkg.mafwBuild, /^(?:[a-f0-9]{12}|local)$/);
+if (process.env.GITHUB_ACTIONS === 'true') assert.equal(pkg.mafwBuild, process.env.GITHUB_SHA.slice(0, 12));
+const expected = 'MAFW ' + pkg.version + ' build ' + pkg.mafwBuild;
+const user = path.join(root, 'user with spaces');
+const store = path.join(root, 'saved changes');
+const hosts = path.join(root, 'registered hosts');
+const env = { ...process.env, HOME: user, MAFW_HOME: store, MAFW_TEST_NO_PROBES: '1', MAFW_NATIVE_DIRS: hosts };
+const asset = fs.readdirSync(dist).find(f => /-Setup\.(exe|dmg|run)$/.test(f));
+assert.ok(asset, 'The platform setup asset must exist');
+const installer = path.join(dist, asset);
+let mount;
+let child;
+let cwd = staged;
+
 try {
-  const file = path.join(env.MAFW_NATIVE_DIRS, 'dev.mafw.companion.json');
+  if (process.platform === 'win32') {
+    // Same standalone executable a user downloads, not an intermediate ZIP.
+    assert.equal(execFileSync(installer, ['--version'], { env, encoding: 'utf8' }).trim(), expected);
+  } else if (process.platform === 'darwin') {
+    const volume = path.join(root, 'mounted disk image');
+    fs.mkdirSync(volume);
+    execFileSync('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', volume, installer]);
+    mount = volume;
+    const app = path.join(mount, 'Install MAFW.app/Contents');
+    fs.accessSync(path.join(app, 'MacOS/mafw-setup'), fs.constants.X_OK);
+    cwd = path.join(app, 'Resources/MAFW');
+    assert.equal(execFileSync(path.join(cwd, 'install.command'), ['--version'], { env, encoding: 'utf8' }).trim(), expected);
+  } else {
+    assert.equal(execFileSync('sh', [installer, '--version'], { env, encoding: 'utf8' }).trim(), expected);
+    // Run setup exactly as downloaded, but put the program/state in a disposable
+    // account directory and intercept systemctl so no real login service changes.
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin);
+    const systemctlLog = path.join(root, 'systemctl.log');
+    fs.writeFileSync(path.join(bin, 'systemctl'),
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$MAFW_TEST_SYSTEMCTL_LOG"\n', { mode: 0o755 });
+    const installEnv = { ...env, PATH: bin + path.delimiter + env.PATH, MAFW_TEST_SYSTEMCTL_LOG: systemctlLog };
+    fs.mkdirSync(store);
+    const state = path.join(store, 'user-data');
+    fs.writeFileSync(state, 'do not touch');
+    const result = execFileSync('sh', [installer], { env: installEnv, encoding: 'utf8' });
+    cwd = path.join(user, '.local/share/MAFW');
+    assert.ok(result.includes(path.join(cwd, 'extension')));
+    const guide = fs.readFileSync(path.join(cwd, 'Finish setup.html'), 'utf8');
+    assert.ok(guide.includes(path.join(cwd, 'extension')));
+    assert.match(guide, /Allow user scripts/);
+    assert.match(fs.readFileSync(systemctlLog, 'utf8'), /--user enable --now mafw.service/);
+    execFileSync('sh', [installer], { env: installEnv });
+    assert.equal(fs.readFileSync(state, 'utf8'), 'do not touch');
+    // Ensure the dev test below waits for its own companion, not the setup files.
+    fs.rmSync(hosts, { recursive: true, force: true });
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(cwd, 'extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.version_name, manifest.version + ' (' + pkg.mafwBuild + ')');
+  const reserve = net.createServer().listen(0, '127.0.0.1');
+  await once(reserve, 'listening');
+  const port = reserve.address().port;
+  await new Promise(resolve => reserve.close(resolve));
+  fs.mkdirSync(store, { recursive: true });
+  fs.writeFileSync(path.join(store, 'config.json'), JSON.stringify({ port }));
+  const cli = 'companion/bin/mafw.js';
+  const node = path.join(cwd, process.platform === 'win32' ? 'node.exe' : 'node');
+  child = spawn(node, [cli, 'start'], { cwd, env, stdio: 'inherit' });
+  const file = path.join(hosts, 'dev.mafw.companion.json');
   for (let i = 0; i < 100 && !fs.existsSync(file); i++) await delay(100);
   assert.ok(fs.existsSync(file));
   const result = execFileSync(node, [cli, 'status'], { cwd, env, encoding: 'utf8' });
   assert.match(result, /Running on/);
-  assert.ok(fs.existsSync(path.join(cwd, 'extension/manifest.json')));
+  assert.ok(result.includes('build ' + pkg.mafwBuild), 'Running companion reports the same build as the extension');
 } finally {
-  if (child.exitCode === null) {
+  if (child && child.exitCode === null && child.signalCode === null) {
     const stopped = once(child, 'close');
     child.kill();
     await stopped;
   }
+  if (mount) execFileSync('/usr/bin/hdiutil', ['detach', mount]);
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 }

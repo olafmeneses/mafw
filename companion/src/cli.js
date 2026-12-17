@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { api, companionUrl, health, NotRunning } from './client.js';
 import { loadConfig } from './config.js';
-import { REPO_DIR, home, jobDir, jobsDir } from './paths.js';
+import { BUILD_ID, REPO_DIR, home, jobDir, jobsDir } from './paths.js';
 import { listDirs, readJson } from './files.js';
 import { formatChanges, formatJob, formatQuery, formatResult, formatValue } from './format.js';
 import { readEvent } from './steps.js';
@@ -96,13 +96,17 @@ async function page(sub, pos, flags, out) {
 async function status(out) {
   const h = await health();
   if (!h?.ok) {
-    out('Not running. Start it: npm start in the MAFW folder');
+    out(BUILD_ID ? 'Not running. Rerun MAFW Setup to start the installed companion.'
+      : 'Not running. Start it: npm start in the MAFW folder');
     return 1;
   }
   const [changes, jobs] = await Promise.all([api('GET', '/changes'), api('GET', '/jobs')]);
   const active = jobs.filter((j) => !['done', 'failed', 'cancelled'].includes(j.status));
   const broken = changes.filter((c) => c.status === 'broken').length;
-  out(`Running on ${companionUrl()} (v${h.version}, home ${home()})`);
+  const build = h.buildId ? `, build ${h.buildId}` : '';
+  out(`Running on ${companionUrl()} (v${h.version}${build}, home ${home()})`);
+  if (BUILD_ID && BUILD_ID !== h.buildId)
+    out(`This copy is build ${BUILD_ID}; the running companion is a different build. Rerun MAFW Setup to update it.`);
   out(h.extConnected ? 'Browser extension connected' : 'Browser extension not connected');
   out(`${changes.length} change${changes.length === 1 ? '' : 's'}${broken ? `, ${broken} broken` : ''}; ${active.length} job${active.length === 1 ? '' : 's'} active`);
   return 0;
