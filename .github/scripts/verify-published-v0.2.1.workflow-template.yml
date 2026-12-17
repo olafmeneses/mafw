@@ -1,0 +1,68 @@
+name: Verify published MAFW v0.2.1
+on:
+  push:
+    branches: [dot/verify-v0.2.1]
+    paths: [.github/workflows/verify-published-v0.2.1.yml, .github/scripts/verify-published-v0.2.1.js]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'olafmeneses/mafw'
+    env:
+      MAFW_RELEASE_COMMIT: '__EXACT_MAIN_COMMIT__'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            asset: MAFW-Linux-X64-Setup.run
+          - os: windows-latest
+            asset: MAFW-Windows-X64-Setup.exe
+          - os: macos-15
+            asset: MAFW-macOS-ARM64-Setup.dmg
+          - os: macos-15-intel
+            asset: MAFW-macOS-X64-Setup.dmg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.MAFW_RELEASE_COMMIT }}
+          path: release-source
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: release-source/package-lock.json
+      - name: Download the published release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          test "$(git -C release-source rev-parse HEAD)" = "$MAFW_RELEASE_COMMIT"
+          gh release view v0.2.1 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets --jq '(.isDraft == false and .isPrerelease == false and (.assets | length) == 5)' | grep -Fx true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.2.1" --jq .object.sha)" = "$MAFW_RELEASE_COMMIT"
+          gh release download v0.2.1 --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --pattern SHA256SUMS.txt --dir release-source/release-download
+          if [[ "$ASSET" == MAFW-Linux-X64-Setup.run ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.2.0" --jq .object.sha)" = e9a9a0ecf71c44585908a46657369d8e41d5edda
+            gh release download v0.2.0 --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --pattern SHA256SUMS.txt --dir release-source/baseline-download
+          fi
+          mkdir -p release-source/.github/scripts
+          cp .github/scripts/verify-published-v0.2.1.js release-source/.github/scripts/
+      - run: npm ci --ignore-scripts
+        working-directory: release-source
+      - run: npm run browser:install
+        working-directory: release-source
+      - name: Check checksum, install, upgrade, and use the extension
+        working-directory: release-source
+        run: node .github/scripts/verify-published-v0.2.1.js
+        env:
+          MAFW_RELEASE_ASSET: ${{ matrix.asset }}
+          MAFW_TEST_REGISTRY: '1'
