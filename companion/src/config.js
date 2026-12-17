@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { discovered, providerInfo, providers, unsupportedAgents } from './models.js';
+import { discovered, discoveryStatus, providerInfo, providers, unsupportedAgents } from './models.js';
 import { configFile, tokenFile } from './paths.js';
 import { readJson, writeJson, writeAtomic } from './files.js';
 
@@ -30,6 +30,27 @@ export function resolveModel(config, id, options = {}) {
   if (!model) throw new Error('Sign in to a local provider in Manage models first');
   return { ...model, effort: model.efforts?.includes(options.effort) ? options.effort : model.effort,
     fast: !!model.fast && (options.fast ?? model.defaultFast) === true };
+}
+
+/** Keep the actual provider and model with the ID, in case a custom entry is replaced. */
+export function pinRepairModel(config, choice) {
+  return {
+    id: choice.id, agent: choice.agent, model: choice.model || config.agents[choice.agent]?.model || null,
+    label: choice.label, provider: choice.provider ?? null, effort: choice.effort ?? null, fast: !!choice.fast,
+  };
+}
+
+export function resolveRepairModel(config, saved) {
+  if (!saved?.id) throw new Error('Repairs are paused. Choose a repair model in History.');
+  const unavailable = () => new Error(`${saved.label || saved.id} is unavailable. Reconnect it or choose another repair model in History.`);
+  let choice;
+  try { choice = resolveModel(config, saved.id, saved); }
+  catch { throw unavailable(); }
+  const pinned = pinRepairModel(config, choice);
+  const status = discoveryStatus(choice.agent);
+  if (pinned.id !== saved.id || pinned.agent !== saved.agent || pinned.model !== saved.model ||
+      (status && status !== 'Signed in')) throw unavailable();
+  return choice;
 }
 
 /** config.model when set; else the listed model matching config.agent's own settings; else config.agent itself. */

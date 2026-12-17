@@ -6,6 +6,7 @@ import { tempHome, startTestDaemon, connectExt, passResult } from './helpers.js'
 import * as store from '../src/store.js';
 import { JobManager } from '../src/jobs.js';
 import { ExtensionHub } from '../src/ext.js';
+import { loadConfig, pinRepairModel, resolveModel } from '../src/config.js';
 
 const home = tempHome();
 process.env.FAKE_MODE = 'repair';
@@ -18,7 +19,9 @@ const fail = (change, extra = {}) => ({
 });
 
 function makeChange(name, repair) {
-  return store.createChange({ site: 'news.example', meta: { ...meta, name }, script: "mafw.css('.ad{display:none!important}');", check: { assert: [{ hidden: '.ad' }] }, prompt: 'hide ads', source: 'agent', repair });
+  const config = loadConfig();
+  const repairModel = pinRepairModel(config, resolveModel(config));
+  return store.createChange({ site: 'news.example', meta: { ...meta, name }, script: "mafw.css('.ad{display:none!important}');", check: { assert: [{ hidden: '.ad' }] }, prompt: 'hide ads', source: 'agent', repair, repairModel });
 }
 
 before(async () => {

@@ -303,6 +303,11 @@ header:has(.search-key[hidden]) #manage { margin-left:auto; }
 .health { justify-content:space-between; font:450 12px/1.5 var(--sans); gap:8px; margin-bottom:15px; color:var(--ink-2); }
 .health span { flex:none; color:var(--ink-2); font-variant-numeric:tabular-nums; }
 .health.bad,.history .err { color:var(--broken); }
+.repair-settings { margin:12px 0 8px; color:var(--ink-2); font:400 12px/1.45 var(--sans); }
+.repair-settings label { display:grid; gap:4px; font-weight:550; }
+.repair-settings select { max-width:100%; min-width:0; padding:5px 8px; color:var(--ink); background:var(--ground-2); border:1px solid var(--ring); border-radius:6px; font:inherit; }
+.repair-settings p { margin:4px 0; }
+.pp-need .repair-provider { color:var(--ink-3); }
 .history h2 { font:550 13px var(--sans); margin:18px 0 8px; padding-top:16px; border-top:1px solid var(--line); }
 .timeline { list-style:none; margin:0; padding:0; }
 .timeline li { position:relative; padding:0 0 18px 21px; }

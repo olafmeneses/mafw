@@ -2,7 +2,7 @@
 // Two kinds of token: the master token (~/.mafw/token: CLI, MCP, everything) and a job token, minted per
 // agent run and revoked when it ends, good only for that job's own tab and its preview/done.
 import crypto from 'node:crypto';
-import { VERSION } from './paths.js';
+import { BUILD_ID, VERSION } from './paths.js';
 import { HttpError } from './errors.js';
 import * as store from './store.js';
 
@@ -121,7 +121,7 @@ export async function handleHttp(engine, req, res) {
     return send(res, 400, { error: 'Bad URL' }); // a throw here would be an unhandled rejection: the daemon would exit
   }
   if (req.method === 'GET' && url.pathname === '/health') {
-    return send(res, 200, { ok: true, version: VERSION, extConnected: engine.hub.connected });
+    return send(res, 200, { ok: true, version: VERSION, buildId: BUILD_ID, extConnected: engine.hub.connected });
   }
   const auth = authorize(engine, req);
   if (!auth) return send(res, 401, { error: 'Missing or wrong token' });

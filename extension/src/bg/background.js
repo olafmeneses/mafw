@@ -232,6 +232,10 @@ const handlers = {
     return link.request({type:'history', changeId});
   },
   'mafw/setChange': forward('setChange', 'changeId', 'patch'),
+  'mafw/setRepairModel': ({ changeId, model }, sender) => {
+    if (sender.url !== chrome.runtime.getURL('src/popup/popup.html')) throw new Error('Open History to choose a repair model.');
+    return link.request({ type: 'setRepairModel', changeId, model });
+  },
   'mafw/deleteChange': forward('deleteChange', 'changeId'),
   'mafw/revert': forward('revert', 'changeId', 'version'),
   'mafw/approve': forward('approve', 'jobId'),

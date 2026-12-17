@@ -256,6 +256,36 @@ function backToList() {
   else focusKey("c:"+detail.id);
 }
 
+const repairModeText = {
+  ask: "Ask: drafts and checks a fix before asking whether to apply it.",
+  auto: "Auto: drafts and applies a fix if it passes.",
+  off: "Off: checks report breakage without starting a repair.",
+};
+const modelName = ({provider, label, id}) => [provider, label || id].filter(Boolean).join(" · ");
+
+function repairSettings(c, busy) {
+  if (!S().connected) return null;
+  const models = S().config?.models || [], saved = c.repairModel;
+  const available = !c.repairIssue && models.some(m => m.id === saved?.id);
+  const choice = models.length ? h("select", { "aria-label":"Repair model", disabled:busy, onchange: async e => {
+    const control = e.currentTarget;
+    control.disabled = true;
+    delete ui.errors[c.id];
+    const r = await send({type:"mafw/setRepairModel", changeId:c.id, model:control.value});
+    if (!r.ok) refused(c.id, r);
+  }},
+    !available && h("option", {value:"", selected:true, disabled:true}, saved ? modelName(saved) + " (unavailable)" : "Choose a model"),
+    models.map(m => h("option", {value:m.id, selected:available && m.id === saved?.id}, modelName(m))))
+    : h("span", {text:saved ? modelName(saved) : "No model selected"});
+  return h("div", {class:"repair-settings"},
+    h("label", {}, h("span", {text:"Repair model"}), choice),
+    h("p", {text:repairModeText[c.repair] || repairModeText.ask}),
+    (saved || models.length) && h("p", {text:"Drafting can send page context to this provider and use quota."}),
+    c.repairIssue && h("p", {class:"err", role:"status", text:c.repairIssue}),
+    c.repairIssue && (!models.length || saved) && h("button", {type:"button", class:"ghost sm",
+      onclick:() => chrome.runtime.openOptionsPage()}, "Manage models"));
+}
+
 function historyView(c) {
   const d = ui.detail, job = activeJobFor(c.id), review = waitingFor(c.id);
   const marker = [c.version,c.costUsd,S().connected].join("/");
@@ -282,7 +312,8 @@ function historyView(c) {
       job ? job.step : review ? "Fix ready to review" : c.enabled === false ? "Off" : failure || status.text,
       h("span",{text:c.costUsd == null ? "Cost unknown" : usd(c.costUsd)+" total"})),
     registrationError && h("p",{class:"err",role:"alert",text:registrationError+" Turn this change off and back on to retry."}),
-    !registrationError && stOf(c)==="broken" && editable && h("button",{class:"ghost sm",onclick:()=>simple(c.id,
+    repairSettings(c, !!job || !!review),
+    !registrationError && !c.repairIssue && stOf(c)==="broken" && editable && h("button",{class:"ghost sm",onclick:()=>simple(c.id,
       {type:"mafw/repairNow",changeId:c.id,tabId:ui.tab?.id},"Repair started")},"Repair now"),
     (ui.errors[c.id] || d.error) && h("p",{class:"err",role:"alert",text:ui.errors[c.id] || d.error}));
   if (review?.draft) {
@@ -379,7 +410,8 @@ function needCard(job) {
     ? "Found the same element in its new location. Only the target changed." : job.summary;
   const card = h("div", { class: "pp-need", "data-job": job.id },
     h("div", { class: "pp-need-h" }, h("span", { class: "dot", "data-st": "review", "aria-hidden": "true" }, h("i")), h("b", { text: c ? c.name : job.changeId }), h("span", { class: "acc", text: accBits.join(" · ") })),
-    summary ? h("p", { text: summary }) : null);
+    summary ? h("p", { text: summary }) : null,
+    job.modelLabel && h("p", { class:"repair-provider", text:"Drafted with " + modelName({provider:job.modelProvider, label:job.modelLabel}) }));
   if (c && typeof after === "string") card.append(h("button", {class:"review-code", onclick:()=>showHistory(c.id,true)}, "Review changes"));
   card.append(reviewActions(job));
   return card;
@@ -610,9 +642,12 @@ function renderMenu(first) {
     const cls = "mrow" + (r.id === m.sel ? " sel" : "") + (r.danger ? " danger" : "") + (r.disabled ? " cur" : "") + (r.confirm ? " confirm" : "");
     if (r.seg) {
       const cur = spec.change.repair || "ask";
-      const seg = h("span", { class: "seg", role: "radiogroup", "aria-label": "Repair" },
+      const saved = spec.change.repairModel;
+      const title = spec.change.repairIssue || (saved ? "Repair model: " + modelName(saved) : "");
+      const seg = h("span", { class: "seg", role: "radiogroup", "aria-label": "Repair", "aria-description": title },
         [["auto", "Auto"], ["ask", "Ask"], ["off", "Off"]].map(([v, label]) => h("button", {
           type: "button", role: "radio", disabled:r.disabled, "aria-checked": String(v === cur), tabindex: "-1", text: label,
+          title: repairModeText[v] + (v !== "off" && title ? " " + title : ""),
           onclick: () => { m.sel = "repair"; if (v !== cur) patchChange(spec.change.id, { repair: v }); },
         })));
       menu.append(h("div", { class: cls, role: "group", "data-id": r.id, "aria-label": "Repair", onpointermove: (e) => pointerSel(e, r.id) }, raw(r.icon), h("span", { class: "t", text: r.label }), seg));
@@ -838,7 +873,7 @@ function focusKey(k) {
 // ---------- keys ----------
 
 document.addEventListener("keydown", (e) => {
-  if (e.isComposing) return;
+  if (e.isComposing || e.target.tagName === "SELECT") return;
   if (ui.detail) {
     if (e.key === "Escape") { e.preventDefault(); backToList(); }
     return;

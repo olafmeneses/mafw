@@ -157,6 +157,7 @@ let catalog = [];
 let lastFile;
 const statuses = new Map();
 export const discovered = () => catalog;
+export const discoveryStatus = agent => statuses.get(agent);
 export const providerInfo = agents => providers.map(p => {
   const cli = executable(agents[p.agent].command);
   const status = statuses.get(p.agent) || (cli ? 'Installed' : 'Not found');

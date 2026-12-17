@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional: prepare a draft release from main (e.g. v0.2.0)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -40,7 +45,59 @@ jobs:
         with:
           name: MAFW-${{ runner.os }}-${{ runner.arch }}
           path: |
-            dist/*.tar.gz
-            dist/*.zip
+            dist/*-Setup.exe
+            dist/*-Setup.dmg
+            dist/*-Setup.run
           if-no-files-found: error
           retention-days: 30
+          compression-level: 0
+
+  draft-release:
+    name: Prepare release draft
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    needs: [desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: desktop-release-draft
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-tags: true
+      - name: Attach verified installers to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          expected="v$(node -p "require('./package.json').version")"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$RELEASE_TAG" != "$expected" ]]; then
+            echo "Use the package version as the release tag: $expected" >&2
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG" && [[ "$(git rev-parse "$RELEASE_TAG^{commit}")" != "$GITHUB_SHA" ]]; then
+            echo "$RELEASE_TAG already points to a different commit" >&2
+            exit 1
+          fi
+          destination="$RUNNER_TEMP/desktop-installers"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'MAFW-*' --dir "$destination"
+          mkdir "$RUNNER_TEMP/desktop-release"
+          cd "$RUNNER_TEMP/desktop-release"
+          assets=(MAFW-Windows-X64-Setup.exe MAFW-macOS-ARM64-Setup.dmg MAFW-macOS-X64-Setup.dmg MAFW-Linux-X64-Setup.run)
+          for asset in "${assets[@]}"; do
+            mapfile -t matches < <(find "$destination" -type f -name "$asset")
+            if [[ "${#matches[@]}" != 1 || ! -s "${matches[0]}" ]]; then
+              echo "Expected exactly one nonempty $asset" >&2
+              exit 1
+            fi
+            cp "${matches[0]}" "$asset"
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "${assets[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "MAFW $RELEASE_TAG" \
+            --notes "Build $GITHUB_SHA. Unsigned desktop installers. See the README for browser setup and system requirements."

@@ -3,7 +3,7 @@ import { Recorder, voiceInstalled } from './voice.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
-import { ensureToken, loadConfig, modelSettings, updateModels } from './config.js';
+import { ensureToken, loadConfig, modelSettings, pinRepairModel, resolveModel, resolveRepairModel, updateModels } from './config.js';
 import { discover, providers } from './models.js';
 import { home } from './paths.js';
 import { ExtensionHub } from './ext.js';
@@ -64,24 +64,24 @@ export class Engine {
     return 'unknown';
   }
 
-  changeView({ change, script, check }) {
+  changeView({ change, script, check }, config = loadConfig()) {
     const r = this.results.get(change.id);
     return {
-      ...change, script, check, status: this.changeStatus(change),
+      ...change, script, check, status: this.changeStatus(change), repairIssue: this.repairIssue(change, config),
       lastResult: r?.version === change.version ? r : null, versions: [...store.versions(change.id), change.version],
     };
   }
 
-  listChanges() {
+  listChanges(config = loadConfig()) {
     const spent = ledger.byChange();
-    return store.listChanges().map((c) => ({ ...this.changeView(c), costUsd: spent[c.change.id] ?? null }));
+    return store.listChanges().map((c) => ({ ...this.changeView(c, config), costUsd: spent[c.change.id] ?? null }));
   }
 
   state() {
     const config = loadConfig();
     const models = config.agent === 'fake' ? [] : config.models.map(({ id, label, note = null, provider, efforts, effort, fast, defaultFast }) => ({ id, label, note, provider, efforts, effort, fast, defaultFast }));
     return {
-      type: 'state', changes: this.listChanges(), jobs: this.jobs.list(),
+      type: 'state', changes: this.listChanges(config), jobs: this.jobs.list(),
       config: { agent: config.agent, defaultRepair: config.defaultRepair, model: config.model, models },
       costs: ledger.totals(),
     };
@@ -142,6 +142,16 @@ export class Engine {
         store.patchChange(msg.changeId, msg.patch || {});
         this.scheduleState();
         return { changeId: msg.changeId };
+      case 'setRepairModel': {
+        if (typeof msg.model !== 'string' || !msg.model) throw new Error('Choose a connected model.');
+        if (this.jobs.activeFor(msg.changeId)) throw new Error('Finish or dismiss the active job before changing its repair model.');
+        const config = loadConfig();
+        const repairModel = pinRepairModel(config, resolveModel(config, msg.model));
+        resolveRepairModel(config, repairModel);
+        store.patchChange(msg.changeId, {}, { repairModel });
+        this.scheduleState();
+        return { changeId: msg.changeId };
+      }
       case 'deleteChange':
         this.deleteChange(msg.changeId);
         return { changeId: msg.changeId };
@@ -180,6 +190,11 @@ export class Engine {
     }
   }
 
+  repairIssue(change, config = loadConfig()) {
+    try { resolveRepairModel(config, change.repairModel); return null; }
+    catch (err) { return err.message; }
+  }
+
   onCheckResult(result, tabId, conn) {
     const current = result && store.getChange(result.changeId);
     if (!current || result.version !== current.change.version || result.status === 'skipped') return;
@@ -188,7 +203,10 @@ export class Engine {
     const { change } = current;
     const failing = result.status === 'fail' || result.status === 'error';
     if (failing && change.enabled && change.repair !== 'off' && !this.jobs.activeFor(change.id) && this.jobs.repairAllowed(change.id, change.version)) {
-      this.jobs.create({ kind: 'repair', changeId: change.id, tabId, url: result.url, failure: result, connId: conn.id });
+      const config = loadConfig();
+      if (!this.repairIssue(change, config)) {
+        this.jobs.create({ kind: 'repair', changeId: change.id, tabId, url: result.url, failure: result, connId: conn.id }, config);
+      }
     }
     if (this.changeStatus(change) !== before) this.scheduleState();
   }
