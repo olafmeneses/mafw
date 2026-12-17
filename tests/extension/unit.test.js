@@ -5,8 +5,36 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matchesPattern, changeMatchesUrl } from '../../extension/src/bg/match.js';
 import { retarget } from '../../extension/src/popup/diff.js';
+import { setupHelp } from '../../extension/src/popup/setup-help.js';
 import { badgeFor } from '../../extension/src/bg/badge.js';
 import { hash, changeCode, checkerCode, suppressCheck, cssOnly, takeBackCode } from '../../extension/src/bg/code.js';
+
+test('popup source setup keeps its npm commands', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
+  const help = setupHelp(manifest, 'Linux x86_64');
+  assert.match(help.missing, /Node 22\.12/);
+  assert.equal(help.installCommand, 'npm run setup');
+  assert.equal(help.startCommand, 'npm start');
+  assert.equal(help.voiceCommand, 'npm run mafw -- setup-voice');
+  assert.equal(help.downloads, undefined);
+});
+
+test('popup desktop setup points to the installer and platform-specific voice wrapper', () => {
+  const version = '0.2.1';
+  const platforms = [['MacIntel', '.command'], ['Win32', '.cmd'], ['Linux x86_64', '.sh']];
+  for (const [platform, suffix] of platforms) {
+    for (const version_name of [version + ' (e9a9a0ecf71c)', version + ' (local)', version + ' desktop']) {
+      const help = setupHelp({ version, version_name }, platform);
+      assert.match(help.stopped, /Run MAFW Setup again/);
+      assert.match(help.missing, /Finish setup\.html/);
+      assert.match(help.downloads, /\/releases\/latest$/);
+      assert.ok(help.voice.includes('setup-voice' + suffix + ' in the installed MAFW folder'));
+      assert.equal(help.installCommand, undefined);
+      assert.equal(help.startCommand, undefined);
+      assert.equal(help.voiceCommand, undefined);
+    }
+  }
+});
 
 // Runtime files are classic-script fragments; evaluate them and pull out their functions.
 const runtime = (files, names) => {

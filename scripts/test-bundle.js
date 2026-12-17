@@ -7,6 +7,7 @@ import net from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'MAFW setup test '));
 const dist = path.resolve('dist');
@@ -66,7 +67,21 @@ try {
   }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(cwd, 'extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.version_name, manifest.version + ' (' + pkg.mafwBuild + ')');
+  // Exercise the shipped popup's setup logic against the actual packaged manifest.
+  const { setupHelp } = await import(pathToFileURL(path.join(cwd, 'extension/src/popup/setup-help.js')).href);
+  const mac = process.platform === 'darwin';
+  const win = process.platform === 'win32';
+  const help = setupHelp(manifest, mac ? 'MacIntel' : win ? 'Win32' : 'Linux x86_64');
+  assert.match(help.stopped, /Run MAFW Setup again/);
+  assert.match(help.missing, /Finish setup\.html/);
+  assert.equal(help.startCommand, undefined);
+  assert.equal(help.installCommand, undefined);
+  assert.equal(help.voiceCommand, undefined);
+  const voiceScript = 'setup-voice' + (mac ? '.command' : win ? '.cmd' : '.sh');
+  assert.ok(help.voice.includes(voiceScript));
+  fs.accessSync(path.join(cwd, voiceScript));
   const reserve = net.createServer().listen(0, '127.0.0.1');
   await once(reserve, 'listening');
   const port = reserve.address().port;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Give desktop installs the right popup instructions when the companion is missing or stopped, and point optional voice setup to the bundled script. Source installs still show npm commands.
+
 ## 0.2.0
 
 - Install a per-user companion on Windows, macOS or Linux with a bundled runtime.

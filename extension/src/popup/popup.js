@@ -1,5 +1,6 @@
 // Popup state arrives over the mafw-popup port. Actions use chrome.runtime.sendMessage.
 import { lineDiff, retarget } from "./diff.js";
+import { setupHelp } from "./setup-help.js";
 
 const { promptText, fmtElapsed } = globalThis.__mafwShared;
 const ACTIVE = new Set(["queued", "running", "previewing"]);
@@ -7,10 +8,7 @@ const SEVERITY = { broken: 0, review: 1, run: 2, unknown: 3, ok: 4, off: 5 };
 const CACHE_KEY = "mafw.popup.state";
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
-const desktop = chrome.runtime.getManifest().version_name?.endsWith(' desktop');
-const suffix = MAC ? '.command' : /Win/.test(navigator.platform) ? '.cmd' : '.sh';
-const startHelp = desktop ? 'Run install' + suffix + ' from your extracted MAFW download.' : 'Run this in the MAFW folder.';
-const startCommand = (missing = false) => desktop ? null : cmdLine(missing ? 'npm run setup' : 'npm start');
+const help = setupHelp(chrome.runtime.getManifest(), navigator.platform);
 
 const ui = {
   voiceNotice: null,
@@ -437,6 +435,15 @@ function cmdLine(cmd) {
   return h("div", { class: cmd.length > 28 ? "cmd install" : "cmd" }, h("code", { text: cmd }), btn);
 }
 
+function companionHelp({ missing = false, saved = false } = {}) {
+  const command = missing ? help.installCommand : help.startCommand;
+  return h("div", { class: "act" },
+    h("p", { text: (saved ? "Saved changes still run. " : "") + (missing ? help.missing : help.stopped) }),
+    command ? cmdLine(command) : h("button", { class: "chromebtn sm", type: "button", text: "Download MAFW Setup",
+      onclick: () => chrome.tabs.create({ url: help.downloads }) }),
+    saved ? h("div", { class: "listening", text: "Checking automatically…" }) : null);
+}
+
 function siteGroup(name, cs) {
   const key = "s:" + name, isOpen = ui.openSites.has(name);
   const worst = cs.map(stOf).sort((a, b) => SEVERITY[a] - SEVERITY[b])[0];
@@ -474,13 +481,13 @@ function buildList() {
           h("button", { class: "chromebtn sm", type: "button", "data-key": "us", text: "Open extension settings",
           onclick: () => chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id }) }))),
       notice(s.connected ? "ok" : "unknown", s.connected ? "2. Companion connected" :
-        s.hostMissing ? "2. Install the companion" : "2. Companion not running", s.connected ? null :
-        h("div", { class:"act" }, h("p", { text: !desktop && s.hostMissing ? "In the MAFW folder, use Node 22.12 or newer." : startHelp }), startCommand(s.hostMissing))),
+        s.hostMissing ? "2. Install the companion" : "2. Companion not running",
+        s.connected ? null : companionHelp({ missing: s.hostMissing })),
       h("div", { class: "listening", text: "Checking automatically…" }),
     ];
   }
   if (!s.connected && s.changes) out.push(notice("broken", "Companion not running",
-    h("div", {class:"act"}, h("p", {text:"Saved changes still run. " + startHelp}), startCommand(), h("div", {class:"listening", text:"Checking automatically…"}))));
+    companionHelp({ saved: true })));
   if (ui.searching) {
     const words = ui.q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = all.filter((c) => matches(c, words));
@@ -964,7 +971,8 @@ async function checkVoice() {
       return;
     }
     if (result.installed === false && !ui.voiceNotice) {
-      ui.voiceNotice = notice("unknown", "Optional offline voice · CPU · ~770 MiB", desktop ? h("p", { text: "Run setup-voice" + suffix + " in your MAFW folder." }) : cmdLine("npm run mafw -- setup-voice"));
+      ui.voiceNotice = notice("unknown", "Optional offline voice · CPU · ~770 MiB",
+        help.voiceCommand ? cmdLine(help.voiceCommand) : h("p", { text: help.voice }));
       if (S().connected && !ui.detail && !ui.searching) list.append(ui.voiceNotice);
       fades();
     }

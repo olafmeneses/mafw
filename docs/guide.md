@@ -37,7 +37,7 @@ Changes that run JavaScript can reload affected tabs when switched off or revert
 
 ## Voice
 
-Install [uv](https://docs.astral.sh/uv/) and curl. Run the **setup-voice** script in your desktop download once while online. From a source checkout use the command below.
+Install [uv](https://docs.astral.sh/uv/) and curl. If you used MAFW Setup, run the **setup-voice** script in the installed MAFW program folder (one level above `extension`) once while online. From a source checkout use the command below.
 
 ```sh
 npm run mafw -- setup-voice
