@@ -102,8 +102,8 @@ try {
     fs.cpSync(path.join('node_modules', entry), path.join(install, 'node_modules', entry), { recursive: true });
   }
   // Release test probes use temporary browser profiles and the repo's fake provider.
-  const tests = ['tests/e2e/a-hide-prompt.test.js'];
-  if (linux) tests.push('tests/e2e/c-repair.test.js');
+  fs.writeFileSync(path.join(install, 'tests/e2e/published-offline-help.test.js'), "import assert from 'node:assert/strict';\nimport { startHarness, waitFor } from './harness.js';\nconst h = await startHarness({ companion: false });\ntry {\n  await h.open(h.fixture.url('/'));\n  const popup = await h.control();\n  const copy = await waitFor(async () => {\n    const text = await popup.evaluate(() => document.body.innerText);\n    return /npm (?:start|run setup)/.test(text) ? text : null;\n  }, { timeout: 10000, message: 'packaged popup shows source npm instructions' });\n  assert.match(copy, /Companion not running|Install the companion/);\n  console.log('Reproduced v0.2.0 help bug in downloaded package: ' + copy.split('\\n').filter(line => /npm|Companion not running|Install the companion/.test(line)).join(' | '));\n} finally { await h.close(); }\n");
+  const tests = ['tests/e2e/published-offline-help.test.js'];
   const browserEnv = { ...env, MAFW_E2E_CHROME: chromePath };
   command(runtime, ['--test', '--test-concurrency=1', '--test-timeout=90000', ...tests],
     { cwd: install, env: browserEnv, timeout: 180000 });
