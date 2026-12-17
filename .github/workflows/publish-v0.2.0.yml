@@ -1,0 +1,75 @@
+name: Publish MAFW v0.2.0
+on:
+  push:
+    branches: [dot/release-v0.2.0]
+    paths: [.github/workflows/publish-v0.2.0.yml]
+
+permissions: {}
+concurrency:
+  group: publish-mafw-v0-2-0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'olafmeneses/mafw' && github.ref == 'refs/heads/dot/release-v0.2.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the verified main build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: e9a9a0ecf71c44585908a46657369d8e41d5edda
+          DESKTOP_RUN: '50051002170'
+          CI_RUN: '50051002175'
+          TAG: v0.2.0
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo" --jq .private)" = true
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$TARGET"
+          for entry in "Desktop:$DESKTOP_RUN" "CI:$CI_RUN"; do
+            name="${entry%:*}"
+            run="${entry#*:}"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "$TARGET" --arg name "$name" '
+              .name == $name and .head_branch == "main" and .head_sha == $sha
+              and .event == "push" and .status == "completed" and .conclusion == "success"
+            ' >/dev/null
+          done
+
+          existing="$(gh api "repos/$repo/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")"
+          if [[ -n "$existing" ]]; then
+            echo "Refusing to replace existing tag $TAG" >&2
+            exit 1
+          fi
+          existing="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")"
+          if [[ -n "$existing" ]]; then
+            echo "Refusing to replace existing release $TAG" >&2
+            exit 1
+          fi
+
+          incoming="$RUNNER_TEMP/desktop-installers"
+          dest="$RUNNER_TEMP/mafw-release"
+          mkdir -p "$incoming" "$dest"
+          gh run download "$DESKTOP_RUN" --repo "$repo" --pattern 'MAFW-*' --dir "$incoming"
+          assets=(MAFW-Windows-X64-Setup.exe MAFW-macOS-ARM64-Setup.dmg MAFW-macOS-X64-Setup.dmg MAFW-Linux-X64-Setup.run)
+          for asset in "${assets[@]}"; do
+            mapfile -d '' -t matches < <(find "$incoming" -type f -name "$asset" -print0)
+            [[ "${#matches[@]}" == 1 && -s "${matches[0]}" ]]
+            cp -- "${matches[0]}" "$dest/$asset"
+          done
+          cd "$dest"
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          First MAFW desktop release. Download the installer for your platform and run it. Node and the extension are included; no Git, npm, or administrator access is required for the packaged setup.
+
+          The installer prints the browser setup steps. Load the extension once in Chrome or Brave and approve **Allow user scripts**. Installers are unsigned; leave system security protections enabled and use the README’s source setup if your device blocks installation.
+
+          Manual and automatic repairs stick to the selected model or pause if it is unavailable. Companion status and the extension display version show the same build ID.
+          NOTES
+          printf '\nBuilt from %s. Verify downloads against SHA256SUMS.txt.\n' "$TARGET" >> notes.md
+          gh release create "$TAG" "${assets[@]}" SHA256SUMS.txt --repo "$repo" --target "$TARGET" --latest --title "MAFW $TAG" --notes-file notes.md
+          gh release view "$TAG" --repo "$repo" --json isDraft,tagName,assets --jq 'select(.isDraft == false and (.assets | length) == 5) | .tagName' | grep -Fx "$TAG"
