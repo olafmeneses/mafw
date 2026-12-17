@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { jobDir, jobsDir, BIN_DIR } from './paths.js';
 import { listDirs, readJson, readText, writeAtomic, writeJson } from './files.js';
-import { loadConfig, resolveModel } from './config.js';
+import { loadConfig, pinRepairModel, resolveModel, resolveRepairModel } from './config.js';
 import * as ledger from './ledger.js';
 import { newJobId, originPattern, siteFromUrl, urlFromPattern } from './ids.js';
 import { changeMeta, checkErrors, scriptError } from './validate.js';
@@ -21,7 +21,7 @@ export const RUNNING = ACTIVE;
 const TERMINAL = ['done', 'failed', 'cancelled'];
 const KEEP_JOB_DIRS = 100; // finished job dirs kept on disk (active and awaiting jobs are never pruned)
 const PUBLIC_FIELDS = ['id', 'kind', 'changeId', 'tabId', 'url', 'prompt', 'status', 'step', 'createdAt', 'startedAt',
-  'endedAt', 'visualChecked', 'summary', 'error', 'result', 'baseVersion', 'version', 'undone', 'model', 'modelLabel', 'costUsd', 'tokens'];
+  'endedAt', 'visualChecked', 'summary', 'error', 'result', 'baseVersion', 'version', 'undone', 'model', 'modelLabel', 'modelProvider', 'costUsd', 'tokens'];
 const REPAIR_BACKOFF_MS = 10 * 60 * 1000;
 const REPAIR_MAX_FAILURES = 2;
 const DONE_GRACE_MS = 10000; // after `mafw done`: time the agent gets to exit on its own (its last event carries the cost)
@@ -176,7 +176,7 @@ export class JobManager extends EventEmitter {
   }
 
   /** input: { kind, changeId, tabId, url, title, prompt, elements, page, screenshot, connId, failure } */
-  create(input) {
+  create(input, config) {
     const { kind, changeId = null } = input;
     let current = null;
     if (kind !== 'create') {
@@ -184,6 +184,8 @@ export class JobManager extends EventEmitter {
       if (!current) throw new HttpError(`No change ${changeId}`, 404);
       if (this.activeFor(changeId)) throw new HttpError('This change already has a job running', 409);
     }
+    const repairModel = kind === 'repair' ? current.change.repairModel : null;
+    if (kind === 'repair') resolveRepairModel(config ?? loadConfig(), repairModel);
     const now = new Date().toISOString();
     const job = {
       id: newJobId(), kind, changeId, tabId: input.tabId ?? null, url: input.url || urlFromPattern(current?.change.matches[0]),
@@ -191,7 +193,9 @@ export class JobManager extends EventEmitter {
       status: 'queued', step: 'Waiting', createdAt: now, startedAt: null, endedAt: null, summary: null, error: null,
       result: null, baseVersion: current?.change.version ?? null, version: null, undone: false,
       connId: input.connId ?? null, passHash: null, rejected: false,
-      effort: input.effort, fast: input.fast, model: input.model || null, modelLabel: null, costUsd: null, tokens: null,
+      effort: input.effort, fast: input.fast, model: repairModel?.id || input.model || null,
+      modelLabel: repairModel?.label ?? null, modelProvider: repairModel?.provider ?? null,
+      repairModel, costUsd: null, tokens: null,
     };
     const dir = jobDir(job.id);
     fs.mkdirSync(path.join(dir, 'draft'), { recursive: true });
@@ -290,10 +294,15 @@ export class JobManager extends EventEmitter {
     if (new URL(url).origin !== new URL(previous.url).origin) throw new HttpError('Open the original site first', 409);
     await this.watches.get(id)?.done; // drain the old process and its last usage events
     if (this.get(id) !== previous || !stopReason(previous)) throw new HttpError('Already continued', 409);
-    if (previous.changeId && (this.activeFor(previous.changeId) ||
-        store.getChange(previous.changeId)?.change.version !== previous.baseVersion))
+    const current = previous.changeId ? store.getChange(previous.changeId)?.change : null;
+    if (previous.changeId && (this.activeFor(previous.changeId) || current?.version !== previous.baseVersion))
       throw new HttpError('The change is busy or out of date', 409);
-    resolveModel(loadConfig(), previous.model, previous);
+    if (previous.kind === 'repair') {
+      const pinned = previous.repairModel, saved = current?.repairModel;
+      if (!pinned || !saved || ['id', 'agent', 'model', 'effort', 'fast'].some(key => pinned[key] !== saved[key]))
+        throw new HttpError('The repair model changed. Start a new repair in History.', 409);
+      resolveRepairModel(loadConfig(), pinned);
+    } else resolveModel(loadConfig(), previous.model, previous);
     const job = {
       ...previous, tabId, connId, status: 'queued', step: 'Waiting', resuming: true,
       startedAt: null, endedAt: null, recordedAt: null, costUsd: null, tokens: null,
@@ -405,9 +414,12 @@ export class JobManager extends EventEmitter {
     job.step = review ? 'Checking the screenshot' : 'Starting';
     this.#update(job);
     const dir = jobDir(job.id);
-    const choice = resolveModel(config, job.model, job);
+    const choice = job.kind === 'repair' ? resolveRepairModel(config, job.repairModel) : resolveModel(config, job.model, job);
     job.model = choice.id;
     job.modelLabel = choice.label;
+    job.modelProvider = choice.provider ?? null;
+    // Keep what actually drafted this version, including default choices from older clients.
+    if (job.kind !== 'repair') job.repairModel = pinRepairModel(config, choice);
     const structured = ['agy','opencode'].includes(choice.agent);
     const sessionId = job.resuming && job.sessionAgent === choice.agent ? job.sessionId : null;
     // A structured visual review is a separate conversation. Keep the draft writer's ID.
@@ -733,11 +745,14 @@ Draft summary: ${JSON.stringify(review.summary)}` :
     if (job.kind === 'create') {
       change = store.createChange({
         site: siteFromUrl(job.url), meta: draft.meta, script: draft.script, check: draft.check,
-        prompt: job.prompt, source: 'agent', repair: loadConfig().defaultRepair,
+        prompt: job.prompt, source: 'agent', repair: loadConfig().defaultRepair, repairModel: job.repairModel,
       });
       job.changeId = change.id;
     } else {
-      change = store.commitChange(job.changeId, { meta: draft.meta, script: draft.script, check: draft.check });
+      change = store.commitChange(job.changeId, {
+        meta: draft.meta, script: draft.script, check: draft.check,
+        repairModel: job.kind === 'edit' ? job.repairModel : undefined,
+      });
     }
     job.version = change.version;
     const verb = { create: 'Created', edit: 'Updated', repair: 'Repaired' }[job.kind];

@@ -9,6 +9,7 @@ const tool = (name, input) => say({ type: 'assistant', message: { content: [{ ty
 let prompt = '';
 for await (const chunk of process.stdin) prompt += chunk;
 fs.writeFileSync('received-prompt.md', prompt);
+if (process.argv[2]) fs.writeFileSync('called-provider.txt', process.argv[2]);
 say({ type: 'system', subtype: 'init' });
 
 if (mode === 'queries') {

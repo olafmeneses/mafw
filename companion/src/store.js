@@ -45,12 +45,12 @@ export function getVersion(id, version) {
 }
 
 /** meta = validated { name, matches, excludeMatches, world, runAt }. */
-export function createChange({ site, meta, script, check, prompt, source, repair }) {
+export function createChange({ site, meta, script, check, prompt, source, repair, repairModel = null }) {
   const now = new Date().toISOString();
   const id = uniqueChangeId(site, meta.name, exists);
   const change = {
     id, name: meta.name, site, matches: meta.matches, excludeMatches: meta.excludeMatches,
-    world: meta.world, runAt: meta.runAt, enabled: true, repair, version: 1, prompt,
+    world: meta.world, runAt: meta.runAt, enabled: true, repair, repairModel, version: 1, prompt,
     createdAt: now, updatedAt: now, source,
   };
   writeFiles(changeDir(id), { change, script, check });
@@ -58,12 +58,13 @@ export function createChange({ site, meta, script, check, prompt, source, repair
 }
 
 /** New version with new files; the old version goes to history/. */
-export function commitChange(id, { meta, script, check, restoredFrom = null }) {
+export function commitChange(id, { meta, script, check, restoredFrom = null, repairModel }) {
   const current = getChange(id);
   if (!current) throw new Error(`No change ${id}`);
   const old = current.change;
   writeFiles(path.join(changeDir(id), 'history', String(old.version)), current);
   const change = { ...old, ...meta, restoredFrom, version: old.version + 1, updatedAt: new Date().toISOString() };
+  if (repairModel !== undefined) change.repairModel = repairModel;
   writeFiles(changeDir(id), { change, script, check });
   return change;
 }
@@ -78,7 +79,7 @@ export function revertChange(id, version) {
 }
 
 /** Settings that are not part of the code: no version bump. */
-export function patchChange(id, patch) {
+export function patchChange(id, patch, { repairModel } = {}) {
   const current = getChange(id);
   if (!current) throw new Error(`No change ${id}`);
   const change = { ...current.change };
@@ -94,6 +95,7 @@ export function patchChange(id, patch) {
     if (typeof patch.name !== 'string' || !patch.name.trim()) throw new Error('name must be a non-empty string');
     change.name = patch.name.trim().slice(0, 60);
   }
+  if (repairModel !== undefined) change.repairModel = repairModel;
   change.settingsUpdatedAt = new Date().toISOString();
   writeJson(path.join(changeDir(id), 'change.json'), change);
   return change;

@@ -24,8 +24,15 @@ with the eye button, type a follow-up or undo the last turn.
 The popup puts this site's changes and pending fixes first. Use `/` to search across sites
 and **⋯** for Edit, on/off, repair mode, History and Delete. Click a title to see
 the prompts, check status, costs and versions. Restore makes a new version, so you
-can always go back. **Auto** applies passing repairs,
-**Ask** waits for approval and **Off** only reports failures. Styles update in place.
+can always go back. Repairs use the model that created or last edited the change in
+MAFW. Open **History → Repair model** to see it or choose a different one. Old changes
+and changes created through MCP need a repair model chosen there first. If that model
+becomes unavailable, repair pauses rather than switching to the global default.
+
+**Auto** applies passing repairs. **Ask** drafts and checks a fix first, then waits for
+approval to apply it. Both can send page context to the selected model and use quota
+while drafting. **Off** only reports failures unless you choose **Repair now**.
+Styles update in place.
 Changes that run JavaScript can reload affected tabs when switched off or reverted.
 
 ## Voice

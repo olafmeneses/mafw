@@ -51,6 +51,7 @@ describe('repair in ask mode', () => {
     assert.equal(job.status, 'awaiting_approval', JSON.stringify(job));
     assert.equal((await h.change(changeId)).status, 'review');
     assert.equal((await h.change(changeId)).version, 1, 'nothing committed before approval');
+    assert.equal((await h.change(changeId)).repairModel.id, job.model);
     // The fix previewed on this tab, but it must not run before it is approved.
     await waitFor(async () => (await bannerColor(page)) !== RED, { timeout: 4000, message: 'unapproved fix taken off the page' });
     await waitFor(async () => (await h.badge(tabId)).text === '•', { message: 'badge •' });
@@ -63,6 +64,7 @@ describe('repair in ask mode', () => {
     // Always exercise the actual controls, including opening the optional diff.
     const click = selector => popup.locator(selector).setTimeout(5000).click();
     await popup.waitForSelector('.pp-need .review-code', {timeout:4000});
+    assert.match(await popup.$eval('.pp-need .repair-provider', el => el.textContent), /Drafted with Fake/);
     assert.equal(await popup.$('.pp-need pre'), null);
     await click('.pp-need .review-code');
     await popup.waitForSelector('.history .diff', {timeout:4000});
