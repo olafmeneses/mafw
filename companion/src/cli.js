@@ -108,6 +108,10 @@ async function status(out) {
   if (BUILD_ID && BUILD_ID !== h.buildId)
     out(`This copy is build ${BUILD_ID}; the running companion is a different build. Rerun MAFW Setup to update it.`);
   out(h.extConnected ? 'Browser extension connected' : 'Browser extension not connected');
+  if (!h.extConnected && (!BUILD_ID || BUILD_ID === h.buildId)) {
+    out('In the same browser profile, use Load unpacked if you changed folders. Reload only reads the previous folder.');
+    out('Extension folder: ' + path.join(REPO_DIR, 'extension'));
+  }
   out(`${changes.length} change${changes.length === 1 ? '' : 's'}${broken ? `, ${broken} broken` : ''}; ${active.length} job${active.length === 1 ? '' : 's'} active`);
   return 0;
 }

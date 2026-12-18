@@ -66,6 +66,7 @@ test('the automatic check and Repair now both run the saved model, not the globa
   assert.equal(automatic.repairModel.effort, 'high');
 
   process.env.FAKE_MODE = 'repair';
+  store.patchChange(automatic.id, { repair: 'ask' });
   await checkFailure(automatic);
   const autoJob = await settled(j => j.changeId === automatic.id && j.kind === 'repair');
   assert.equal(autoJob.status, 'awaiting_approval', autoJob.error);

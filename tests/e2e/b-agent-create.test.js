@@ -54,7 +54,7 @@ test('change and job files on disk match the spec', async () => {
   assert.equal(c.source, 'agent');
   assert.equal(c.prompt, 'make it red');
   assert.equal(c.version, 1);
-  assert.equal(c.repair, 'ask');
+  assert.equal(c.repair, 'off');
   assert.equal(c.world, 'USER_SCRIPT');
   assert.ok(!Number.isNaN(Date.parse(c.createdAt)));
   assert.match(fs.readFileSync(path.join(dir, 'script.js'), 'utf8'), /color:rgb\(255, 0, 0\)/);

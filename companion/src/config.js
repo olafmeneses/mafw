@@ -15,7 +15,7 @@ const DEFAULTS = {
     opencode: { command: 'opencode' },
     codex: { command: 'codex', model: null },
   },
-  defaultRepair: 'ask',
+  defaultRepair: 'off',
   maxConcurrentJobs: 3,
   jobIdleTimeoutMs: 4 * 60 * 1000,
   jobTimeoutMs: 60 * 60 * 1000, // absolute ceiling, including retries and visual review

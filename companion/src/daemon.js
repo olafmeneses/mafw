@@ -202,7 +202,7 @@ export class Engine {
     this.results.set(current.change.id, result);
     const { change } = current;
     const failing = result.status === 'fail' || result.status === 'error';
-    if (failing && change.enabled && change.repair !== 'off' && !this.jobs.activeFor(change.id) && this.jobs.repairAllowed(change.id, change.version)) {
+    if (failing && change.enabled && ['ask', 'auto'].includes(change.repair) && !this.jobs.activeFor(change.id) && this.jobs.repairAllowed(change.id, change.version)) {
       const config = loadConfig();
       if (!this.repairIssue(change, config)) {
         this.jobs.create({ kind: 'repair', changeId: change.id, tabId, url: result.url, failure: result, connId: conn.id }, config);

@@ -73,7 +73,7 @@ export function freePort() {
 // ---------------------------------------------------------------------------------------------------
 // Companion
 // ---------------------------------------------------------------------------------------------------
-export async function startCompanion({ home, port, defaultRepair = 'ask', agent = 'fake', extraConfig = {}, nativeDir } = {}) {
+export async function startCompanion({ home, port, defaultRepair, agent = 'fake', extraConfig = {}, nativeDir } = {}) {
   home ||= fs.mkdtempSync(path.join(os.tmpdir(), 'mafw-home-'));
   port ||= await freePort();
   const cfgFile = path.join(home, 'config.json');
@@ -148,12 +148,12 @@ async function launchBrowser(profile, browserArgs) {
   });
 }
 
-export async function startHarness({ defaultRepair = 'ask', companion = true, fixtureVersion = 1, agent = 'fake', browserArgs = [] } = {}) {
+export async function startHarness({ defaultRepair, companion = true, fixtureVersion = 1, agent = 'fake', extraConfig, browserArgs = [] } = {}) {
   const fixture = await startFixtureServer();
   fixture.setVersion(fixtureVersion);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mafw-profile-'));
   const nativeDir = path.join(profile, 'NativeMessagingHosts');
-  const comp = companion ? await startCompanion({ defaultRepair, agent, nativeDir }) : null;
+  const comp = companion ? await startCompanion({ defaultRepair, agent, nativeDir, extraConfig }) : null;
   // Without a companion the extension still finds the host (it says "start the companion", not "install").
   const nativeHome = comp ? comp.home : fs.mkdtempSync(path.join(os.tmpdir(), 'mafw-home-'));
   installNative({ dirs: [nativeDir], mafwHome: nativeHome });
