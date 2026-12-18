@@ -2,7 +2,7 @@
 // (e) Strict CSP page (script-src 'self'): a change still applies.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startHarness, agentFlow, requestHide, waitFor, sleep } from './harness.js';
+import { startHarness, agentFlow, requestHide, waitFor } from './harness.js';
 
 let h, page, changeId;
 before(async () => {
@@ -17,6 +17,8 @@ test('add a button to the shorts shelf', async () => {
   const j = await agentFlow(h, page, 'main .shorts-shelf', 'add button here');
   assert.equal(j.status, 'done', JSON.stringify(j));
   changeId = j.changeId;
+  // The companion can finish before Chrome registers the script for the next navigation.
+  await h.waitRegistered(changeId, 'fake-btn');
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector(BTN, { timeout: 3000 });
   const c = await waitFor(async () => { const c = await h.change(changeId); return c.lastResult?.status === 'pass' && c; }, { message: 'first check pass' });
