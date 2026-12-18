@@ -288,6 +288,10 @@ export async function startHarness({ defaultRepair, companion = true, fixtureVer
 
   await enableUserScripts(browser, extId);
   const port = comp ? comp.port : await freePort(); // nothing listens there when there's no companion
+  // Brave may resolve native hosts outside the throwaway profile. Only use this test daemon's key.
+  if (comp && /brave/i.test(path.basename(CHROME))) {
+    await h.swEval(key => chrome.storage.session.set({ companionKey: key }), { token: comp.token, port });
+  }
   await h.swEval(async (port) => { await chrome.storage.local.set({ port }); }, port);
   if (comp) {
     try { await h.waitConnected(4000); } catch {

@@ -243,7 +243,7 @@ const handlers = {
     const screenshot = await captureTab(tab).catch(() => null);
     const ack = await link.request({
       type: 'pick', tabId: tab.id, url: tab.url, title: tab.title, prompt: msg.prompt,
-      elements: msg.elements, page: msg.page, screenshot, changeId: msg.changeId ?? null,
+      files: msg.files, elements: msg.elements, page: msg.page, screenshot, changeId: msg.changeId ?? null,
       effort: msg.effort, fast: msg.fast,
       model: typeof msg.model === 'string' ? msg.model : null,
     });

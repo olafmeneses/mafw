@@ -124,7 +124,7 @@ export class Engine {
         if (typeof msg.url !== 'string') throw new Error('Missing url');
         const job = this.jobs.create({
           kind: msg.changeId ? 'edit' : 'create', changeId: msg.changeId || null, tabId: msg.tabId, url: msg.url, title: msg.title,
-          prompt: msg.prompt.trim(), elements: msg.elements || [], page: msg.page || null, screenshot: msg.screenshot, connId: conn.id,
+          prompt: msg.prompt.trim(), files: msg.files, elements: msg.elements || [], page: msg.page || null, screenshot: msg.screenshot, connId: conn.id,
           effort: msg.effort, fast: msg.fast,
           model: typeof msg.model === 'string' ? msg.model : null,
         });
