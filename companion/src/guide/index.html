@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up MAFW</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <aside>
+      <header><img src="/wordmark.png" alt="MAFW"><div>Modify Any F<span>*</span>cking Website</div></header>
+      <ol aria-label="Setup progress">
+        <li>Local companion<small>Checking this computer</small></li>
+        <li>Coding agent<small>Checking sign-in</small></li>
+        <li>Browser extension<small>Waiting for connection</small></li>
+        <li>User scripts<small>Permission required</small></li>
+      </ol>
+      <footer><b aria-hidden="true">✳</b><span id="platform">MAFW / SETUP</span></footer>
+    </aside>
+    <article>
+      <div id="step"></div>
+      <section id="offline">
+        <h1>Starting MAFW</h1>
+        <p>This page checks automatically. You can leave it open while the local companion starts.</p>
+        <p id="recovery" hidden>Run setup again if the companion stays offline. To restart an expired session, open the guide script in the MAFW folder.</p>
+      </section>
+      <section id="agent" hidden>
+        <h1>Connect an agent</h1>
+        <p>Sign in to one coding tool on this computer. Already using one? Check again after signing in.</p>
+        <label for="provider">Coding tool</label>
+        <select id="provider"><option>Codex</option><option>Claude Code</option><option>OpenCode</option><option>Antigravity</option></select>
+        <label for="login">Run in your terminal</label>
+        <div class="copy"><input readonly id="login"><button data-copy="login">Copy</button></div>
+        <div class="actions"><button id="refresh" class="primary">Check again</button><button id="skip">Set up browser first →</button></div>
+        <p class="hint">Need a CLI? <a id="install" target="_blank" rel="noreferrer">Get Codex ↗</a></p>
+      </section>
+      <section id="extension" hidden>
+        <h1>Add the extension</h1>
+        <p id="upgrade">Use your usual browser profile. Leave this tab open while you finish setup.</p>
+        <div class="browsers" role="group" aria-label="Browser">
+          <button id="chrome" aria-pressed="true">Chrome</button><button id="brave" aria-pressed="false">Brave</button>
+        </div>
+        <label for="address">1. Paste this address into a new tab</label>
+        <div class="copy"><input readonly id="address" value="chrome://extensions"><button data-copy="address">Copy</button></div>
+        <label for="folder">2. Turn on <strong>Developer mode</strong> and click <strong>Load unpacked</strong></label>
+        <div class="copy"><textarea readonly rows="1" id="folder"></textarea><button data-copy="folder">Copy</button></div>
+        <p class="hint" id="paste"></p>
+        <div class="actions"><button id="reveal" class="primary">Show folder ↗</button><span class="waiting">Checking automatically</span></div>
+        <details><summary>Already installed?</summary>Keep the original profile. Use Reload if the folder stayed the same. If you changed folders, load the one above without removing the extension.</details>
+      </section>
+      <section id="permission" hidden>
+        <h1>Allow user scripts</h1>
+        <p>MAFW is connected. Turn on <strong>Allow user scripts</strong> in the extension’s Details so your saved changes can run.</p>
+        <figure aria-label="Example of the browser setting">
+          <div class="example"><strong>MAFW</strong> / Details</div>
+          <div class="setting">Allow user scripts <i></i></div>
+          <figcaption>Example setting in your browser</figcaption>
+        </figure>
+        <button id="details" class="primary">Open extension details ↗</button>
+        <p class="hint">You can also open the extensions page and select Details under MAFW. Pin it to your toolbar for quick access.</p>
+      </section>
+      <section id="ready" hidden>
+        <h1>You’re ready.</h1>
+        <p>Open a public page, press <kbd id="shortcut">Alt + M</kbd> and select a heading. Try this prompt with your connected agent.</p>
+        <div class="prompt">Make the heading purple.<span aria-hidden="true"></span></div>
+        <a class="primary" href="https://example.com/" target="_blank" rel="noreferrer">Try on example.com ↗</a>
+        <p class="hint">Your first request can send page context and screenshots to your provider and use quota. Background repairs are off by default.</p>
+      </section>
+      <div role="status" id="notice"></div>
+    </article>
+  </main>
+</body>
+</html>

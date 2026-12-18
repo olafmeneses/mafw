@@ -237,6 +237,14 @@ export async function finishPreview(job, changes) {
 }
 
 export async function handleRpc({ method, params = {} }, state) {
+  if (method === 'setupStatus') {
+    const { version, version_name } = chrome.runtime.getManifest();
+    return { version, display: version_name || version, scripts: await userScriptsAvailable() };
+  }
+  if (method === 'setupDetails') {
+    await chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id });
+    return { ok: true };
+  }
   if (method === 'tabs') {
     const tabs = await chrome.tabs.query({});
     const onSite = (url) => {

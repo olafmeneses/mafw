@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Open a guided setup tab after installation, with live checks for the companion, coding agent, browser extension and user-script permission.
+- Put the agent installation prompt first and add the project banner.
+
 ## 0.3.0 beta
 
 - Background repairs default to Off. Confirm Ask or Auto in the popup before enabling background drafts. Previous Ask settings pause until you opt in again.

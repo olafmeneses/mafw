@@ -11,3 +11,7 @@
 
 - The Chrome upgrade test loads a minimal legacy extension and then replaces it from another folder. To exercise a real old checkout, run `MAFW_LEGACY_EXTENSION=/absolute/path/to/old/extension node --test tests/e2e/upgrade.test.js`.
 - With a signed-in CLI, `ONLY=Fixture node tests/e2e/real-agent.mjs codex` uses real quota for a synthetic banner and its repair. Substitute `claude` to test Claude Code. The test deliberately enables Auto in its disposable profile. Without `ONLY`, it also submits page context from public sites. A failed job or failed reload check exits nonzero.
+
+## Guided desktop setup
+
+After building the desktop package and installing Chrome for Testing, run `node scripts/test-guide.js`. It loads the packaged guide, starts a disposable companion and walks Chrome through extension installation, Details and the user-script permission. The login probe uses synthetic Codex discovery data. The folder opener is intercepted. Windows native registration is limited to disposable GitHub runners. Screenshots are saved under `dist/screenshots/`.

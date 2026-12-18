@@ -17,3 +17,7 @@ Protect `~/.mafw/` as private. It can contain configuration, prompts, scripts, j
 ## Report a security issue
 
 Contact [@olafmeneses](https://x.com/olafmeneses) privately to arrange a secure channel. Share the affected version, potential impact and a minimal example using synthetic data. Keep credentials, raw browser profiles, screenshots of private pages and exploit details out of public issues.
+
+## Guided setup
+
+The setup tab runs on a temporary loopback port for 30 minutes. It uses a separate random session key and does not receive the companion token. The guide displays the extension folder, build, connection and permission state, and names of signed-in providers with available models. Sign in through your CLI. Keep the setup URL private. Opening the guide does not submit a page or consume agent quota.
