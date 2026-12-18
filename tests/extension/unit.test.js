@@ -20,14 +20,14 @@ test('popup source setup keeps its npm commands', () => {
 });
 
 test('popup desktop setup points to the installer and platform-specific voice wrapper', () => {
-  const version = '0.2.1';
+  const version = '0.3.0';
   const platforms = [['MacIntel', '.command'], ['Win32', '.cmd'], ['Linux x86_64', '.sh']];
   for (const [platform, suffix] of platforms) {
     for (const version_name of [version + ' (e9a9a0ecf71c)', version + ' (local)', version + ' desktop']) {
       const help = setupHelp({ version, version_name }, platform);
       assert.match(help.stopped, /Run MAFW Setup again/);
       assert.match(help.missing, /Finish setup\.html/);
-      assert.match(help.downloads, /\/releases\/latest$/);
+      assert.equal(help.downloads, 'https://github.com/olafmeneses/mafw/releases/tag/v' + version);
       assert.ok(help.voice.includes('setup-voice' + suffix + ' in the installed MAFW folder'));
       assert.equal(help.installCommand, undefined);
       assert.equal(help.startCommand, undefined);

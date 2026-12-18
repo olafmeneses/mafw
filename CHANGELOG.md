@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 beta
 
 - Background repairs default to Off. Confirm Ask or Auto in the popup before enabling background drafts. Previous Ask settings pause until you opt in again.
 - Show the extension path when disconnected and explain how to move from source to a desktop install without losing pairing.
