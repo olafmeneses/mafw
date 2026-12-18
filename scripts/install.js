@@ -46,7 +46,6 @@ if (REPO_DIR !== target) {
     filter: (_src, dest) => !keepRuntime || dest !== runtime,
   });
 }
-run('install');
 const extension = path.join(target, 'extension');
 const escape = text => text.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 // The offline checklist is also available if automatic browser launch fails.
@@ -68,6 +67,7 @@ fs.writeFileSync(guide, `<!doctype html>
 <p>Background repairs are off by default. In the popup, choose <strong>⋯ → Repair mode</strong> to opt in. Ask and Auto can send page context and use quota before you review a fix.</p>
 <p>Sign in to a supported coding CLI on this computer. Then try <strong>Alt+M</strong> on a public page, such as example.com. Your chosen provider can receive page context and use quota.</p>
 <p>MAFW ${escape(VERSION)}${BUILD_ID ? ` · build ${escape(BUILD_ID)}` : ''}</p>`);
+run('install');
 console.log('\nMAFW installed. Finish setup when ready: ' + guide);
 console.log('Extensions → Developer mode → Load unpacked → ' + extension);
 console.log('Details → Allow user scripts. Use Reload only if the folder stayed the same.');

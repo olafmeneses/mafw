@@ -53,7 +53,18 @@ try {
     fs.mkdirSync(store);
     const state = path.join(store, 'user-data');
     fs.writeFileSync(state, 'do not touch');
-    const result = execFileSync('sh', [installer], { env: installEnv, encoding: 'utf8' });
+    // Let setup launch the actual detached guide, intercepting only the desktop opener.
+    const handoff = path.join(root, 'handoff');
+    fs.writeFileSync(path.join(bin, 'xdg-open'), '#!/bin/sh\nprintf "%s" "$1" > "$HANDOFF"\n', { mode: 0o755 });
+    const result = execFileSync('sh', [installer], {
+      env: { ...installEnv, MAFW_NO_GUIDE: '0', MAFW_TEST_NO_PROBES: '0', HANDOFF: handoff },
+      encoding: 'utf8',
+    });
+    for (let i = 0; i < 80 && !fs.existsSync(handoff); i++) await delay(100);
+    const setup = new URL(fs.readFileSync(handoff, 'utf8'));
+    assert.equal(setup.hostname, '127.0.0.1');
+    assert.equal(setup.hash.length, 65);
+    assert.match(await (await fetch(setup.origin)).text(), /Set up MAFW/);
     cwd = path.join(user, '.local/share/MAFW');
     assert.ok(result.includes(path.join(fs.realpathSync(cwd), 'extension')));
     const guide = fs.readFileSync(path.join(cwd, 'Finish setup.html'), 'utf8');
@@ -73,6 +84,8 @@ try {
       await closed;
     }
     assert.equal(fs.readFileSync(state, 'utf8'), 'do not touch');
+    await delay(600);
+    await assert.rejects(fetch(setup.origin), 'uninstall should close the old guide');
     // Ensure the dev test below waits for its own companion, not the setup files.
     fs.rmSync(hosts, { recursive: true, force: true });
   }

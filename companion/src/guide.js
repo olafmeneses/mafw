@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { api } from './client.js';
-import { REPO_DIR, VERSION, BUILD_ID } from './paths.js';
+import { REPO_DIR, VERSION, BUILD_ID, home } from './paths.js';
 
 const folder = path.join(REPO_DIR, 'extension');
 const assets = new Map([
@@ -79,8 +79,19 @@ export async function createGuide({ open = openLocal, request = api } = {}) {
   return { url: origin + '/#' + key, close };
 }
 
+// A second setup or uninstall should release the old wizard's bundled node.exe
+// before Windows replaces it. The marker contains no session secret.
+const marker = () => path.join(home(), 'guide-session');
+
+export function stopGuide() {
+  fs.rmSync(marker(), { force: true });
+}
+
 export function launchGuide() {
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+  fs.mkdirSync(home(), { recursive: true, mode: 0o700 });
+  const session = crypto.randomUUID();
+  fs.writeFileSync(marker(), session, { mode: 0o600 });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), session], {
     stdio: 'ignore', detached: true, windowsHide: true, cwd: REPO_DIR,
   });
   child.on('error', () => console.error('Open the guide script in the MAFW folder to try again.'));
@@ -89,6 +100,15 @@ export function launchGuide() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const guide = await createGuide();
+  const checkSession = () => {
+    try {
+      if (fs.readFileSync(marker(), 'utf8') === process.argv[2]) return;
+    } catch { /* uninstalled */ }
+    guide.close();
+    process.exit(0);
+  };
+  checkSession();
+  fs.watchFile(marker(), { interval: 300, persistent: false }, checkSession);
   try { await openLocal(guide.url); }
   catch {
     guide.close();

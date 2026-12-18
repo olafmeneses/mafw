@@ -249,6 +249,7 @@ export async function main(argv, out = (s) => console.log(s)) {
       return 0;
     }
     case 'uninstall': {
+      (await import('./guide.js')).stopGuide();
       await (await service()).uninstall(out);
       const { uninstallNative } = await import('./native.js');
       for (const file of uninstallNative()) out(`Removed ${file}`);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
-import { CHROME, enableUserScripts, freePort } from '../tests/e2e/harness.js';
+import { CHROME, enableUserScripts, freePort, waitFor } from '../tests/e2e/harness.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mafw guide '));
 const program = path.resolve('dist/MAFW');
@@ -36,7 +36,10 @@ try {
   const post = headers => fetch(origin + '/status', { method:'POST', headers });
   assert.equal((await post({ origin })).status, 403);
   assert.equal((await post({ origin:'https://example.com', 'x-mafw-setup': new URL(guide.url).hash.slice(1) })).status, 403);
-  browser = await puppeteer.launch({ executablePath: CHROME, pipe:true, enableExtensions:true, userDataDir:profile });
+  // Brave on Linux also looks in its XDG directory, even with a custom profile.
+  const linux = process.platform === 'linux';
+  const env = linux ? { ...process.env, HOME:root, XDG_CONFIG_HOME:root } : process.env;
+  browser = await puppeteer.launch({ executablePath: CHROME, pipe:true, enableExtensions:true, userDataDir:profile, env });
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
@@ -56,7 +59,9 @@ try {
   await capture('offline');
   assert.equal(page.url(), origin + '/');
   daemon = await startDaemon({port});
-  installNative({ dirs:[hostDir] });
+  const dirs = [hostDir];
+  if (linux) dirs.push(path.join(root, 'BraveSoftware', 'Brave-Browser', 'NativeMessagingHosts'));
+  installNative({ dirs });
   if (windows) registerHost(HOST_NAME, path.join(hostDir, HOST_NAME + '.json'));
   await capture('agent');
   await page.select('#provider','Claude Code');
@@ -68,7 +73,10 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('li.done').length === 1);
   await capture('extension-brave');
   await page.click('#chrome');
+  assert.equal(await page.$eval('#address', e => e.value),'chrome://extensions');
+  if (await page.evaluate(() => !!navigator.brave)) await page.click('#brave');
   await page.click('#reveal');
+  await waitFor(() => opened, { message: "folder opener received the path" });
   assert.equal(opened, path.join(program, 'extension'));
   await discover(loadConfig().agents, async () => ({ok:true,text:'Logged in'}), root, 'codex');
   await page.waitForFunction(() => document.querySelectorAll('li.done').length === 2);
