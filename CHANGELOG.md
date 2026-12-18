@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 beta
 
 - Open a guided setup tab after installation, with live checks for the companion, coding agent, browser extension and user-script permission.
 - Put the agent installation prompt first and add the project banner.

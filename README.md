@@ -9,7 +9,7 @@ Paste this into your coding agent on the computer where you use Chrome or Brave.
 ```text
 Install https://github.com/olafmeneses/mafw on this computer.
 Follow the README’s agent setup steps. Check for an existing install first.
-Open guided setup if available and verify the companion and extension.
+Use guided setup and verify the companion and extension.
 Leave sign-in, browser permissions and the first website change to me.
 ```
 
@@ -19,9 +19,9 @@ Leave sign-in, browser permissions and the first website change to me.
 <summary>Agent setup steps</summary>
 
 1. **Check the machine.** Identify the OS and CPU architecture, Chrome or Brave 138+, and installed coding CLIs. Check the installed folder in the table below and any existing MAFW service. If the companion already works and the user didn't request an update, reuse it. Keep the user's changes and configuration intact.
-2. **Choose one install path.** For guided setup, use the [source instructions](#1-download-and-run-setup) in a permanent checkout with Node.js 22.12+ and npm. If those tools are unavailable, download the matching installer from [Releases](https://github.com/olafmeneses/mafw/releases/tag/v0.3.0). With authenticated GitHub CLI access, use `gh release download v0.3.0 --repo olafmeneses/mafw --pattern ASSET --dir DESTINATION`, replacing `ASSET` with its exact filename. Use the platform instructions below. If the device blocks unsigned installers, use the source instructions. Leave authentication and permissions to the user.
+2. **Choose one install path.** Download the matching guided installer from [Releases](https://github.com/olafmeneses/mafw/releases/tag/v0.4.0). With authenticated GitHub CLI access, use `gh release download v0.4.0 --repo olafmeneses/mafw --pattern ASSET --dir DESTINATION`, replacing `ASSET` with its exact filename. Use the platform instructions below. If the device blocks unsigned installers, use the [source instructions](#1-download-and-run-setup) with Node.js 22.12+ and npm. Leave authentication and permissions to the user.
 3. **Verify locally.** Run the **status** script in the installed MAFW program folder or `npm run mafw -- status` from source. A disconnected browser is expected before the user loads the extension. When verifying an upgrade, compare the running companion's build ID with the display version on MAFW's extension Details page after loading the new folder. Never print tokens, prompts or browser data.
-4. **Open the guide.** Current source builds open a local setup tab automatically. To reopen it, run `npm run mafw -- guide` from source or the installed **guide** script when present. Keep the setup URL private. If the guide is unavailable, give the user the absolute path to the installed `extension` folder, or the checkout's `extension` folder for a source install. Guide them through [Load the extension](#2-load-the-extension). After they finish, rerun status and confirm **Browser extension connected**. If the user needs to sign in, name the CLI and let them authenticate.
+4. **Open the guide.** Desktop and source installs open a local setup tab automatically. To reopen it, run `npm run mafw -- guide` from source or the installed **guide** script when present. Keep the setup URL private. If the guide is unavailable, give the user the absolute path to the installed `extension` folder, or the checkout's `extension` folder for a source install. Guide them through [Load the extension](#2-load-the-extension). After they finish, rerun status and confirm **Browser extension connected**. If the user needs to sign in, name the CLI and let them authenticate.
 5. **Leave the first prompt to the user.** Suggest [the example.com test](#3-make-a-change). A live request can share page content with the provider and spend quota.
 
 </details>
@@ -30,7 +30,7 @@ Leave sign-in, browser permissions and the first website change to me.
 
 **Guided setup** opens a temporary local tab, checks your coding CLI, and walks you through adding the extension. It detects the connection and **Allow user scripts** automatically. Only you can approve browser permissions. Reopen the **guide** script or run `npm run mafw -- guide` after 30 minutes. Use `MAFW_NO_GUIDE=1` for unattended installs.
 
-The published [v0.3.0 beta](https://github.com/olafmeneses/mafw/releases/tag/v0.3.0) predates the guide. Use the source steps below for guided setup or follow the manual steps with those installers.
+The [v0.4.0 beta](https://github.com/olafmeneses/mafw/releases/tag/v0.4.0) includes guided setup on all four desktop targets. The steps below also work if the guide cannot open.
 
 ### 1. Download and run setup
 
@@ -38,12 +38,12 @@ Open **Chrome or Brave (138+)** once before installing. If switching from a sour
 
 | Download | Run it | Installed extension folder |
 | --- | --- | --- |
-| [Windows x64](https://github.com/olafmeneses/mafw/releases/download/v0.3.0/MAFW-Windows-X64-Setup.exe) | Double-click **MAFW-Windows-X64-Setup.exe**. | `%LOCALAPPDATA%\MAFW\extension` |
-| [Mac with Apple Silicon](https://github.com/olafmeneses/mafw/releases/download/v0.3.0/MAFW-macOS-ARM64-Setup.dmg) | Open the disk image, then double-click **Install MAFW**. | `~/Library/Application Support/MAFW/extension` |
-| [Intel Mac](https://github.com/olafmeneses/mafw/releases/download/v0.3.0/MAFW-macOS-X64-Setup.dmg) | Open the disk image, then double-click **Install MAFW**. | `~/Library/Application Support/MAFW/extension` |
-| [Linux x64 with systemd](https://github.com/olafmeneses/mafw/releases/download/v0.3.0/MAFW-Linux-X64-Setup.run) | In a terminal, run `sh ~/Downloads/MAFW-Linux-X64-Setup.run` (adjust the path if you saved it elsewhere). | `~/.local/share/MAFW/extension` |
+| [Windows x64](https://github.com/olafmeneses/mafw/releases/download/v0.4.0/MAFW-Windows-X64-Setup.exe) | Double-click **MAFW-Windows-X64-Setup.exe**. | `%LOCALAPPDATA%\MAFW\extension` |
+| [Mac with Apple Silicon](https://github.com/olafmeneses/mafw/releases/download/v0.4.0/MAFW-macOS-ARM64-Setup.dmg) | Open the disk image, then double-click **Install MAFW**. | `~/Library/Application Support/MAFW/extension` |
+| [Intel Mac](https://github.com/olafmeneses/mafw/releases/download/v0.4.0/MAFW-macOS-X64-Setup.dmg) | Open the disk image, then double-click **Install MAFW**. | `~/Library/Application Support/MAFW/extension` |
+| [Linux x64 with systemd](https://github.com/olafmeneses/mafw/releases/download/v0.4.0/MAFW-Linux-X64-Setup.run) | In a terminal, run `sh ~/Downloads/MAFW-Linux-X64-Setup.run` (adjust the path if you saved it elsewhere). | `~/.local/share/MAFW/extension` |
 
-Setup installs the companion for your account and starts it at sign-in. There are no archives to extract. The installers are unsigned; macOS or Windows may block them. Use source setup if your device blocks the installer or if the first [release](https://github.com/olafmeneses/mafw/releases) has not been published yet. Leave your device's security protections enabled.
+Setup installs the companion for your account and starts it at sign-in. There are no archives to extract. The installers are unsigned; macOS or Windows may block them. Use source setup if your device blocks the installer. Leave your device's security protections enabled.
 
 <details>
 <summary>Install from source with Node.js 22.12+ and npm</summary>
@@ -88,7 +88,7 @@ Sign in to a supported coding CLI on this computer (Claude Code, Codex, OpenCode
 
 ## Keep it running, update or remove
 
-- **Update** by running the [v0.3.0 beta installer](https://github.com/olafmeneses/mafw/releases/tag/v0.3.0) and [loading the extension](#2-load-the-extension) from the installed folder. The build ID in **status** should match the one in the extension's display version. From source, stop the old copy, update the checkout, run `npm run setup` and reload the extension.
+- **Update** by running the [v0.4.0 beta installer](https://github.com/olafmeneses/mafw/releases/tag/v0.4.0) and [loading the extension](#2-load-the-extension) from the installed folder. The build ID in **status** should match the one in the extension's display version. From source, stop the old copy, update the checkout, run `npm run setup` and reload the extension.
 - **Remove** MAFW from your browser, then run the **uninstall** script in the installed MAFW program folder (one level above `extension`). From source use `npm run mafw -- uninstall`. This stops the login service and removes browser registration. You can then remove the installed MAFW program folder. Your saved changes in `~/.mafw` and optional voice downloads in `~/.cache/mafw` are preserved.
 
 ### Switch browser profiles

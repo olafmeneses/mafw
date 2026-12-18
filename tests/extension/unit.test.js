@@ -20,7 +20,7 @@ test('popup source setup keeps its npm commands', () => {
 });
 
 test('popup desktop setup points to the installer and platform-specific voice wrapper', () => {
-  const version = '0.3.0';
+  const version = '0.4.0';
   const platforms = [['MacIntel', '.command'], ['Win32', '.cmd'], ['Linux x86_64', '.sh']];
   for (const [platform, suffix] of platforms) {
     for (const version_name of [version + ' (e9a9a0ecf71c)', version + ' (local)', version + ' desktop']) {
