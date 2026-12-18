@@ -56,7 +56,7 @@ const CLAUDE_SYSTEM = 'You run unattended inside MAFW; nobody can answer questio
   '`mafw ...` commands only: heredocs, redirects, pipes, cat and echo are rejected. Using the Write tool is ' +
   'the intended way to create files here, not a workaround. Never stop to ask: finish the job or explain in one line why it cannot be done.';
 
-export function agentCommand(config, { jobDir, promptFile, prompt, choice = null, review = false, sessionId = null }) {
+export function agentCommand(config, { jobDir, promptFile, prompt, files = [], choice = null, review = false, sessionId = null }) {
   const name = choice?.agent || config.agent;
   const a = choice && config.agents[name]
     ? { ...config.agents[name], ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) }
@@ -82,6 +82,9 @@ export function agentCommand(config, { jobDir, promptFile, prompt, choice = null
     if (sessionId) args.push('--session', sessionId);
     if (a.effort) args.push('--variant',a.effort);
     if (review) args.push('--file',path.join(jobDir,'preview.png'));
+    else for (const file of files) {
+      if (/^attachments\/[1-8]\.[a-z0-9]{1,10}$/.test(file.path)) args.push('--file', path.join(jobDir, file.path));
+    }
     return {command:a.command, args, env:openCodeEnv(jobDir)};
   }
   if (name === 'agy') {
@@ -92,7 +95,7 @@ export function agentCommand(config, { jobDir, promptFile, prompt, choice = null
       '--json-schema', JSON.stringify(schema), '--model', a.model];
     if (sessionId) args.push('--conversation', sessionId);
     if (a.effort) args.push('--effort', a.effort);
-    args.push('-p', review ? 'Read review.md and inspect preview.png in this directory. Return your verdict as JSON. No commands or file changes.' : 'Read only prompt.md in this directory. Answer using the requested JSON schema. Do not execute commands or change files.');
+    args.push('-p', review ? 'Read review.md and inspect preview.png in this directory. Return your verdict as JSON. No commands or file changes.' : 'Read prompt.md and only the user attachments it lists in this directory. Answer using the requested JSON schema. Do not execute commands or change files.');
     return { command: a.command, args };
   }
   if (name === 'codex') {

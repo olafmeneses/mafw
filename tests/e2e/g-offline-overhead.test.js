@@ -19,7 +19,10 @@ test('no extension code runs on a page no change matches', async () => {
   const none = await loadAndListContexts(p, `${h.fixture.altOrigin}/plain`);
   const some = await loadAndListContexts(p, h.fixture.url('/plain'));
   // puppeteer creates its own isolated world (__puppeteer_utility_world__) in every page; not ours.
-  const ext = (r) => r.contexts.filter((c) => !c.name?.startsWith('__puppeteer') && (c.type === 'isolated' || c.origin?.startsWith('chrome-extension://')));
+  // Brave Shields also creates an isolated world, even with no extensions installed.
+  const ext = (r) => r.contexts.filter((c) =>
+    !c.name?.startsWith('__puppeteer') && c.origin !== 'chrome://cosmetic_filters' &&
+    (c.type === 'isolated' || c.origin?.startsWith('chrome-extension://')));
   console.log(`[perf] non-matching page: ${ext(none).length} extension contexts, load ${none.loadMs.toFixed(0)} ms; matching page: ${ext(some).length} contexts, load ${some.loadMs.toFixed(0)} ms`);
   assert.equal(ext(none).length, 0, `contexts on a non-matching page: ${JSON.stringify(ext(none))}`);
   assert.ok(ext(some).length >= 1, `control: the matching page gets the user script world: ${JSON.stringify(some.contexts)}`);

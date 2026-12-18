@@ -13,7 +13,13 @@
 | Mic or hold `Ctrl+Space` | dictate into the prompt, then edit before sending |
 | `Esc` | clear targets, close, or cancel the focused job |
 
-After three attachments, open the count to see the list. Remove individual items or clear all.
+Paste a screenshot or copied file into the prompt, drop files onto the composer, or click
+the paperclip. Add up to eight files per request (8 MiB total). Click a thumbnail or filename
+to preview it, or use its × to remove it. Shift+Tab from the prompt reaches the attachments.
+When you send the prompt, MAFW stores the files in the local job directory. Your agent may
+share their contents with its provider. Supported formats depend on the agent.
+
+After three selected elements, open the count to see the list. Remove individual items or clear all.
 Click the arrow on a selection to choose its parent. Drag the composer by its top edge.
 Drop it against the edge of the screen to put your draft aside. Pull the ball back
 toward the center to keep typing. A running job docks after a minute. MAFW remembers

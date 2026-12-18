@@ -100,13 +100,18 @@
     <div class="peek"><div><p></p><button class="quiet stop">Cancel</button><button class="chromebtn sm expand">Expand</button></div></div>
     <span class="tip" hidden>Still working. Click to open, drag to move.</span>
   </div>
+  <dialog class="file-view" aria-label="Attachment preview">
+    <header><div><div class="file-title"></div><div class="file-detail"></div></div>
+      <button aria-label="Close attachment preview">${I.x}</button></header>
+    <div class="file-body"></div>
+  </dialog>
   <dialog class="viewer" aria-label="Visual preview"><button class="quiet">Close preview</button><canvas></canvas></dialog>
   <div class="wrap" hidden role="dialog" aria-label="MAFW">
 
     <div class="mbox">
       <div class="attachments" hidden role="dialog" aria-label="Attachments"></div>
       <div class="menu" role="dialog" aria-label="Model options" hidden></div>
-      <div class="mb" tabindex="-1"><span class="plate"></span><div class="thread"></div><div class="chips"></div><div class="in"></div>
+      <div class="mb" tabindex="-1"><span class="plate"></span><div class="thread"></div><div class="chips"></div><div class="uploads"></div><div class="file-error" role="alert"></div><div class="in"></div>
         <div class="voice" role="status" hidden></div>
         <div class="grip" aria-hidden="true"></div></div>
       <div class="coach" hidden>Click an element to attach it</div>
@@ -123,6 +128,170 @@
   input.className = "q"; input.rows = 1; input.spellcheck = false; input.autocomplete = "off";
   const modelBtn = doc.createElement("button");
   modelBtn.type = "button"; modelBtn.className = "chrome-chip model liquid"; modelBtn.setAttribute("aria-haspopup", "dialog");
+  const uploads = $(".uploads"), fileError = $(".file-error");
+  const files = [];
+  const fileView = $(".file-view"), fileBody = $(".file-body");
+  const fileIcons = {
+    image: 'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M16 8h.1',
+    audio: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+    video: 'M3 5h18v14H3z M10 9l5 3-5 3z',
+    code: 'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+    document: 'M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6m-6 4h4',
+  };
+  function fileInfo(file) {
+    const ext = file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1].toLowerCase();
+    const media = file.type.split("/")[0];
+    const code = /^(js|jsx|ts|tsx|css|html|json|xml|sh|py|rb|rs|go|java|yaml|yml|sql)$/.test(ext);
+    const kind = ["image", "audio", "video"].includes(media) ? media : code ? "code" : "document";
+    const text = code || media === "text" || /^(txt|md|log|csv)$/.test(ext);
+    const size = file.size < 1024 ? file.size + " B" : file.size < 1048576 ?
+      Math.ceil(file.size / 1024) + " KiB" : (file.size / 1048576).toFixed(1) + " MiB";
+    return { kind, text, meta: (ext || kind).toUpperCase() + " · " + size };
+  }
+
+  function fileIcon(kind) {
+    const tile = doc.createElement("span");
+    tile.className = "file-icon " + kind;
+    tile.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${fileIcons[kind]}"/></svg>`;
+    return tile;
+  }
+
+  // Keep the local URL while a file is attached. Never put it in a message or the page DOM.
+  const mediaUrls = new Map();
+  function localUrl(file) {
+    if (!mediaUrls.has(file)) mediaUrls.set(file, URL.createObjectURL(file));
+    return mediaUrls.get(file);
+  }
+
+  function thumbnail(file, tile, kind) {
+    const thumb = doc.createElement(kind === "image" ? "img" : "video");
+    if (kind === "image") {
+      thumb.alt = "";
+      thumb.decoding = "async";
+    } else {
+      thumb.muted = true;
+      thumb.playsInline = true;
+    }
+    thumb.draggable = false;
+    thumb.onerror = () => thumb.remove();
+    thumb.src = localUrl(file);
+    tile.prepend(thumb);
+  }
+
+  function clearPreview() {
+    const player = fileBody.querySelector("audio,video");
+    if (player) { player.pause(); player.removeAttribute("src"); player.load(); }
+    fileBody.replaceChildren();
+    $(".file-title").textContent = $(".file-detail").textContent = "";
+  }
+  fileView.querySelector("button").onclick = () => fileView.close();
+  fileView.onclose = () => { if (!fileView.open) clearPreview(); };
+  fileView.onclick = e => { if (e.target === fileView) fileView.close(); };
+
+  function previewFile(file, { kind, meta, text }) {
+    clearPreview();
+    $(".file-title").textContent = file.name;
+    const detail = $(".file-detail");
+    detail.textContent = meta;
+    const message = doc.createElement("p");
+    message.textContent = "Preview unavailable for this file.";
+    fileBody.append(message);
+    if (kind === "image" || kind === "audio" || kind === "video") {
+      const media = doc.createElement(kind === "image" ? "img" : kind);
+      if (kind === "image") {
+        media.alt = file.name;
+        media.onload = () => {
+          if (media.isConnected) detail.textContent = meta + " · " + media.naturalWidth + " × " + media.naturalHeight;
+        };
+      } else {
+        media.controls = true;
+        media.preload = "metadata";
+        media.controlsList = "nodownload";
+      }
+      media.onerror = () => { if (media.isConnected) media.replaceWith(message); };
+      media.src = localUrl(file);
+      message.replaceWith(media);
+    } else if (text) {
+      const pre = doc.createElement("pre");
+      message.replaceWith(pre);
+      // Display text literally. Never load an attached document as a page.
+      file.slice(0, 65536).text().then(value => {
+        pre.textContent = value + (file.size > 65536 ? "\n… (first 64 KiB)" : "");
+      }).catch(() => pre.replaceWith(message));
+    } else {
+      fileBody.prepend(fileIcon(kind));
+    }
+    fileView.showModal();
+  }
+
+  function renderFiles(error = "") {
+    for (const [file, url] of mediaUrls) {
+      if (!files.includes(file)) { URL.revokeObjectURL(url); mediaUrls.delete(file); }
+    }
+    fileError.textContent = error;
+    const strip = doc.createElement("div"), list = doc.createElement("div");
+    strip.className = "file-strip";
+    list.className = "file-list";
+    uploads.replaceChildren();
+    if (files.length) uploads.append(strip, list);
+    for (const [index, file] of files.entries()) {
+      const info = fileInfo(file);
+      const media = info.kind === "image" || info.kind === "video";
+      const card = doc.createElement("div");
+      const open = doc.createElement("button"), remove = doc.createElement("button");
+      open.className = "file-open";
+      open.title = file.name;
+      open.setAttribute("aria-label", "Preview " + file.name);
+      open.setAttribute("aria-haspopup", "dialog");
+      const tile = fileIcon(info.kind);
+      open.append(tile);
+      if (!media) {
+        const name = doc.createElement("span");
+        name.textContent = file.name;
+        open.append(name);
+      }
+      open.onclick = () => previewFile(file, info);
+      remove.className = "file-remove";
+      remove.title = "Remove file " + file.name;
+      remove.setAttribute("aria-label", remove.title);
+      remove.innerHTML = I.x;
+      remove.onclick = () => { files.splice(index, 1); renderFiles(); focusInput(); };
+      card.append(open, remove);
+      (media ? strip : list).append(card);
+      if (media) thumbnail(file, tile, info.kind);
+    }
+    schedule();
+  }
+  function addFiles(list) {
+    if (!input.isConnected || !list.length) return;
+    const all = [...files, ...list];
+    if (all.some(f => !f.size)) return renderFiles("Choose non-empty files.");
+    if (all.length > 8 || all.reduce((n, f) => n + f.size, 0) > 8 * 1024 * 1024)
+      return renderFiles("Attach up to 8 files, 8 MiB total.");
+    files.push(...list);
+    renderFiles();
+    focusInput();
+  }
+  function readFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({name: file.name, type: file.type, data: reader.result.split(",")[1]});
+      reader.onerror = reader.onabort = () => reject(new Error("Could not read " + file.name));
+      reader.readAsDataURL(file);
+    });
+  }
+  input.addEventListener("paste", e => {
+    if (!e.clipboardData?.files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    addFiles(e.clipboardData.files);
+  });
+  for (const type of ["dragover", "drop"]) mb.addEventListener(type, e => {
+    if (!input.isConnected || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (type === "drop") addFiles(e.dataTransfer.files);
+  });
   let rim = null;
   const ball = $(".float"), trigger = $(".ball"), voiceStatus = $(".voice");
   const dockKey = "mafw.dock." + location.hostname;
@@ -388,7 +557,7 @@
   }
 
   function inDock(x, y) {
-    if (drag || move || !ball.hidden) return true;
+    if (drag || move || !ball.hidden || fileView.open) return true;
     for (const el of [mb, menu, attachments, ball]) {
       if (el.hidden) continue;
       const r = el.getBoundingClientRect();
@@ -442,7 +611,7 @@
     st.selection = st.selection.filter((e) => e.isConnected);
     if (st.selection.length !== before) syncBar();
 
-    const picking = st.mode === "pick" && ball.hidden;
+    const picking = st.mode === "pick" && ball.hidden && !fileView.open;
     if (picking && st.pointer && inDock(st.pointer.x, st.pointer.y)) { st.hover = null; st.walk = []; }
     else if (picking && st.pointer) {
       const locked = st.walkLockAt && Math.abs(st.pointer.x - st.walkLockAt.x) < 4 && Math.abs(st.pointer.y - st.walkLockAt.y) < 4;
@@ -539,6 +708,7 @@
   // view: idle | working | done | failed; opts: {text} for failed
   function setView(view, opts) {
     opts = opts || {};
+    uploads.hidden = fileError.hidden = view !== "idle" && view !== "done";
     const prev = st.view;
     st.view = view;
     if (view === "idle") unpin();
@@ -554,11 +724,17 @@
         <button class="quiet close" title="Close" aria-label="Close">${I.x}</button></div>
         <div class="controls"><span class="mslot"></span>
         <span class="flex"></span>
+        <button class="quiet attach" aria-label="Attach files" title="Attach files (8 MiB total)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 11 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button>
+        <input type="file" multiple hidden>
         <button class="quiet mic liquid" aria-label="Dictate" title="Click or hold to dictate offline">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4.25 9.5a5.75 5.75 0 0 0 11.5 0M10 15.5v2.25" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></button>
         <button class="chromebtn send liquid" aria-label="Send" title="Send">${KEY.up}</button></div>`;
       $(".close").onclick = close;
       $(".send").onclick = submit;
+      const chooser = inEl.querySelector('input[type="file"]');
+      $(".attach").onclick = () => chooser.click();
+      chooser.onchange = () => { addFiles(chooser.files); chooser.value = ""; };
       const mic = $(".mic");
       let pressedAt = null;
       mic.onpointerdown = e => {
@@ -903,7 +1079,7 @@
     placeDock();
   }
   mb.onpointerdown = e => {
-    if (!e.isPrimary || e.button !== 0 || e.target.closest("button,textarea,details,summary,.voice") || st.voice) return;
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("button,textarea,details,summary,.voice,.uploads") || st.voice) return;
     const r = mb.getBoundingClientRect();
     mb.setPointerCapture(e.pointerId);
     move = {first:e,last:e, vx:0,vy:0, dx:e.clientX-r.left,dy:e.clientY-r.top, r, previous:dragged};
@@ -1141,6 +1317,7 @@
     if (!st.open || st.mode !== "working") return;
     switch (job.status) {
       case "done": {
+        files.length = 0; renderFiles();
         const wasDocked = !ball.hidden;
         st.mode = "done";
         st.current = { prompt: st.sentPrompt, job };
@@ -1199,6 +1376,17 @@
     schedule();
     const msg = { type: "mafw/pick", prompt, elements, page, changeId };
     if (curModel()) Object.assign(msg, { model: st.model, ...options() });
+    if (files.length) {
+      try { msg.files = await Promise.all(files.map(readFile)); }
+      catch (err) {
+        if (st.open && st.mode === "sending") { tryAgain(); renderFiles(err.message); }
+        return;
+      }
+      if (!st.open || st.mode !== "sending" || st.stopPending) {
+        if (st.open && st.mode === "sending") tryAgain();
+        return;
+      }
+    }
     const resp = await send(msg, 20000);
     if (!st.open) return;
     host.style.setProperty("display", "block", "important");
@@ -1458,6 +1646,19 @@
   function onKey(e) {
     if (!st.open || (!ball.hidden && (e.target !== host || st.mode === "pick"))) return;
     if (root.activeElement?.matches(".parent") && ["Enter"," "].includes(e.key)) return;
+    if (fileView.open) return;
+    if (root.activeElement?.matches(".file-open,.file-remove,.attach") && ["Enter"," "].includes(e.key)) return;
+    if (files.length && e.key === "Tab" && !st.menu && (uploads.contains(root.activeElement) ||
+        (e.shiftKey && root.activeElement === input))) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (e.type === "keydown") {
+        const controls = [input, ...uploads.querySelectorAll("button")];
+        const at = controls.indexOf(root.activeElement);
+        controls[(at + (e.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
+      }
+      return;
+    }
     if ($(".viewer").open || (!ball.hidden && ["Enter"," ","Tab"].includes(e.key)) ||
         (root.activeElement === $(".eye") && e.key === "Enter")) return;
     if (e.isTrusted && (st.mode === "pick" || st.mode === "done") && e.code === "Space" && (e.ctrlKey || st.held)) {
@@ -1665,6 +1866,8 @@
     dismissCoach();
     if (!st.open) return;
     closeAttachments();
+    files.length = 0; renderFiles();
+    fileView.close(); clearPreview();
     $(".viewer").close();
     unpin();
     cancelVoice();
@@ -1932,7 +2135,47 @@ select { color-scheme:dark; padding-right:4px; max-width:110px; }
 .dock.top { bottom:auto; top:clamp(12px,4vh,48px); }
 .dock.top .menu { bottom:auto; top:calc(100% + 6px); max-height:calc(90vh - 100%); transform-origin:top left; }
 .close svg,.xbtn svg { width:14px; height:14px; }
-.mic,.xbtn { width:34px; padding:0; }
+.uploads,.file-error { position:relative; z-index:2; margin:10px 14px 0; }
+.uploads { display:grid; gap:5px; margin:15px 18px 0; }
+.uploads:empty,.file-error:empty,.file-strip:empty,.file-list:empty { display:none; }
+.file-strip { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity; overscroll-behavior:contain; }
+.file-strip > div { position:relative; flex:none; width:64px; height:64px; border-radius:9px; overflow:hidden; scroll-snap-align:start; background:#101115; }
+.file-strip > div::after { content:""; position:absolute; inset:0; border-radius:inherit; border:1px solid #ffffff26; pointer-events:none; }
+.file-strip .file-open { width:100%; height:100%; cursor:zoom-in; border-radius:inherit; }
+.file-strip .file-icon,.file-icon :is(img,video) { width:100%; height:100%; min-width:0; min-height:0; object-fit:cover; }
+.file-icon img + svg { display:none; }
+.file-icon video + svg { position:absolute; inset:0; margin:auto; color:white; filter:drop-shadow(0 1px 3px #000); }
+.file-strip .file-remove { position:absolute; top:4px; right:4px; width:18px; height:18px; background:#101114cc; color:white; box-shadow:0 0 0 1px #ffffff20; }
+.file-list { max-height:clamp(32px,14vh,108px); overflow:auto; overscroll-behavior:contain; }
+.file-list > div,.file-list .file-open { display:flex; align-items:center; gap:8px; }
+.file-list .file-open { flex:1; min-width:0; font:450 14px/30px var(--sans); }
+.file-list .file-open > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.file-list .file-open:hover > span:last-child { text-decoration:underline; }
+.file-open:focus-visible,.file-remove:focus-visible { outline-offset:-2px; }
+.file-icon { display:grid; place-items:center; flex:none; color:#bad5ff; }
+.file-list .file-icon svg { width:18px; height:18px; }
+.file-icon.audio { color:#ceb6ff; }
+.file-icon.video { color:#ffa99e; }
+.file-icon.code { color:#92e5cc; }
+.file-detail { color:#b5b7c1; font:450 12px/20px var(--sans); }
+.file-remove,.file-view button { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; flex:none; color:#c7c9d2; }
+.file-remove svg,.file-view button svg { width:14px; height:14px; }
+.file-remove:hover,.file-view button:hover { color:white; background:#ffffff18; }
+.file-strip .file-remove:hover { background:#151519; }
+.file-view { pointer-events:auto; background:#18191d; color:var(--ink); color-scheme:dark; padding:0;
+  width:fit-content; min-width:min(360px,92vw); max-width:92vw; max-height:90vh; border:1px solid #ffffff30; border-radius:20px; box-shadow:0 12px 64px #0008; }
+.file-view::backdrop { background:#050609c9; }
+.file-view header { display:flex; gap:20px; align-items:center; padding:14px 10px 14px 18px; }
+.file-view header div { flex:1; min-width:0; }
+.file-title { font:560 15px/21px var(--sans); overflow-wrap:anywhere; max-height:16vh; overflow:auto; }
+.file-body { display:grid; justify-items:center; background:#101115; max-height:62vh; overflow:auto; }
+.file-body img,.file-body video { display:block; max-width:90vw; max-height:62vh; object-fit:contain; }
+.file-body audio { width:min(440px,82vw); margin:18px; }
+.file-body pre { margin:0; width:min(680px,88vw); padding:18px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; font:13px/1.6 var(--mono); }
+.file-body .file-icon { margin-top:22px; }
+.file-body p { margin:18px; font:14px/1.5 var(--sans); color:#c5c6cf; }
+.file-error { color:#ffb5a8; font-size:13px; }
+.attach,.mic,.xbtn { width:34px; padding:0; }
 .quiet[aria-pressed=true] { color:#16171b; background:var(--chip); }
 .mic[aria-pressed=true] { background:#ffc2b7; }
 .voice { margin:2px 18px 12px; color:var(--ink-2); }
