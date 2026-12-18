@@ -3,6 +3,8 @@
 // agent run and revoked when it ends, good only for that job's own tab and its preview/done.
 import crypto from 'node:crypto';
 import { BUILD_ID, VERSION } from './paths.js';
+import { discoveryStatus, providers } from './models.js';
+import { loadConfig } from './config.js';
 import { HttpError } from './errors.js';
 import * as store from './store.js';
 
@@ -77,6 +79,24 @@ async function jobRoute(engine, req, method, parts, job) {
 
 async function route(engine, req, method, parts) {
   const [a, id, action] = parts;
+  // Master-only. Job tokens take a separate route and cannot drive setup.
+  if (a === 'setup' && method === 'POST' && parts.length === 2) {
+    if (id === 'refresh') {
+      await engine.refreshModels();
+      return { ok: true };
+    }
+    if (id === 'details') return engine.hub.rpc('setupDetails', {});
+    if (id === 'status') {
+      const connected = engine.hub.connected;
+      const browser = connected ? await engine.hub.rpc('setupStatus', {}).catch(() => null) : null;
+      const models = loadConfig().models;
+      const agents = providers.filter(p => discoveryStatus(p.agent) === 'Signed in' &&
+        models.some(m => m.agent === p.agent)).map(p => p.name);
+      return { version: VERSION, build: BUILD_ID, agents, connected,
+        scripts: browser?.scripts === true, matching: browser?.version === VERSION &&
+          browser?.display === (BUILD_ID ? VERSION + ' (' + BUILD_ID + ')' : VERSION) };
+    }
+  }
   if (a === 'changes') {
     if (!id && method === 'GET') return engine.listChanges();
     if (!id && method === 'POST') return engine.saveChange(await readBody(req));

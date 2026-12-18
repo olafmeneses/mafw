@@ -12,6 +12,7 @@ import { readEvent } from './steps.js';
 const HELP = `mafw: your coding agent changes any website
 
   mafw start                 run the companion in the foreground
+  mafw guide                 reopen guided setup in your browser
   mafw status                is it running, is the browser connected
   mafw install | uninstall   manage the companion at sign-in and native host
   mafw install-native        let the browser extension get the companion's key
@@ -224,6 +225,9 @@ export async function main(argv, out = (s) => console.log(s)) {
   switch (cmd) {
     case 'start':
       return start(out);
+    case 'guide':
+      (await import('./guide.js')).launchGuide();
+      return 0;
     case 'status':
       return status(out);
     case 'setup-voice': {
@@ -238,9 +242,14 @@ export async function main(argv, out = (s) => console.log(s)) {
       await (await service()).install(out);
       out('Load unpacked from ' + path.join(REPO_DIR, 'extension'));
       out('Enable Allow user scripts, then press Alt+M on a website.');
+      if (process.env.MAFW_NO_GUIDE !== '1' && process.env.MAFW_TEST_NO_PROBES !== '1') {
+        (await import('./guide.js')).launchGuide();
+        out('Opening guided setup. To reopen it, run the guide script or use mafw guide from source.');
+      }
       return 0;
     }
     case 'uninstall': {
+      (await import('./guide.js')).stopGuide();
       await (await service()).uninstall(out);
       const { uninstallNative } = await import('./native.js');
       for (const file of uninstallNative()) out(`Removed ${file}`);

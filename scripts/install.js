@@ -46,16 +46,16 @@ if (REPO_DIR !== target) {
     filter: (_src, dest) => !keepRuntime || dest !== runtime,
   });
 }
-run('install');
 const extension = path.join(target, 'extension');
 const escape = text => text.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-// A local handoff the user can open when ready. Do not start a browser or change its settings.
+// The offline checklist is also available if automatic browser launch fails.
 const guide = path.join(target, 'Finish setup.html');
 fs.writeFileSync(guide, `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finish MAFW setup</title>
 <style>body{font:1.05rem/1.6 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem}code{overflow-wrap:anywhere}input{font:inherit;width:100%;box-sizing:border-box}</style>
 <h1>Finish MAFW setup</h1>
+<p>For live checks, open the <strong>guide</strong> script in this folder. You can also follow these steps manually.</p>
 <p><strong>Upgrading?</strong> Keep the same browser profile. If you switched from source or changed folders, use <strong>Load unpacked</strong> below. Reload reads the old folder. Do not remove MAFW, which clears its pairing ID. If the folder stayed the same, click <strong>Reload</strong> and continue at step 3.</p>
 <p>Use one Chrome or Brave profile. Disable MAFW in other profiles first.</p>
 <ol>
@@ -67,6 +67,7 @@ fs.writeFileSync(guide, `<!doctype html>
 <p>Background repairs are off by default. In the popup, choose <strong>⋯ → Repair mode</strong> to opt in. Ask and Auto can send page context and use quota before you review a fix.</p>
 <p>Sign in to a supported coding CLI on this computer. Then try <strong>Alt+M</strong> on a public page, such as example.com. Your chosen provider can receive page context and use quota.</p>
 <p>MAFW ${escape(VERSION)}${BUILD_ID ? ` · build ${escape(BUILD_ID)}` : ''}</p>`);
+run('install');
 console.log('\nMAFW installed. Finish setup when ready: ' + guide);
 console.log('Extensions → Developer mode → Load unpacked → ' + extension);
 console.log('Details → Allow user scripts. Use Reload only if the folder stayed the same.');

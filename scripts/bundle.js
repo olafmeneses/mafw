@@ -45,7 +45,7 @@ else {
   fs.writeFileSync(path.join(dir, 'NODE-LICENSE'), await res.text());
 }
 if (windows) compileLauncher(path.join(dir, 'companion/bin/mafw-host.exe'));
-for (const action of ['install', 'uninstall', 'setup-voice', 'status']) {
+for (const action of ['install', 'uninstall', 'setup-voice', 'status', 'guide']) {
   const cmd = action === 'install' ? 'scripts/install.js' : 'companion/bin/mafw.js ' + action;
   const wrapper = windows
     ? '@echo off\r\ncd /d "%~dp0"\r\n".\\node.exe" ' + cmd + '\r\nif errorlevel 1 (pause & exit /b 1)\r\npause\r\n'
