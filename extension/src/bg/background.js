@@ -19,6 +19,8 @@ const pickerTabs = new Set(); // tabs where the picker was injected (they get ma
 const unsent = new Map();     // latest check result per tab+change while the companion is away
 const requests = new Map(); // jobId -> {prompt, changeId, selectors}: what the picker sent, for a picker reopened after a reload
 let worldReady = false;
+let permissionRetry;
+let retryDelay = 500;
 let messagesHooked = false;
 
 let link;
@@ -55,13 +57,34 @@ function hookUserScriptMessages() {
 
 // "Allow user scripts" can be switched on while the worker runs; set the world up once it is.
 async function ensureUserScripts() {
-  if (!await userScriptsAvailable()) { worldReady = false; return false; }
+  if (!await userScriptsAvailable()) {
+    worldReady = false;
+    // The Details switch can become available without restarting this worker
+    // or causing another state message. Back off to the existing link alarm.
+    if (state.changes.length && !permissionRetry && retryDelay < 16000) {
+      permissionRetry = setTimeout(() => {
+        permissionRetry = null;
+        void restoreAfterGrant();
+      }, retryDelay);
+      retryDelay *= 2;
+    }
+    return false;
+  }
+  clearTimeout(permissionRetry);
+  permissionRetry = null;
+  retryDelay = 500;
   if (!worldReady) {
     hookUserScriptMessages();
     await chrome.userScripts.configureWorld(WORLD);
     worldReady = true;
   }
   return true;
+}
+
+async function restoreAfterGrant() {
+  if (worldReady || !state.changes.length || !await ensureUserScripts()) return;
+  await syncChanges(state.changes);
+  await broadcast();
 }
 
 // ---- companion ----
@@ -378,4 +401,5 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== 'mafw-link') return;
   await ready;
   link.connect();
+  await restoreAfterGrant();
 });

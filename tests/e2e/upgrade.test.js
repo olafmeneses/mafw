@@ -43,6 +43,10 @@ test('Load unpacked from a different folder preserves the profile and reconnects
   assert.equal((await comp.health()).extConnected, false);
   const next = await browser.installExtension(EXT_DIR);
   assert.equal(next.id, EXTENSION_ID);
+  // The companion can send saved changes before a person reaches the Details switch.
+  await waitFor(async () => (await worker()).evaluate(async () =>
+    (await chrome.storage.local.get('state')).state?.changes?.some(c => c.id === 'example.com--legacy')),
+    { message: 'saved changes received before granting user scripts' });
   await enableUserScripts(browser, EXTENSION_ID);
   await waitFor(async () => (await comp.health()).extConnected, { message: 'new extension paired' });
   const result = await (await worker()).evaluate(async () => ({
