@@ -16,6 +16,11 @@ function writeFiles(dir, { change, script, check }) {
 function readFiles(dir) {
   const change = readJson(path.join(dir, 'change.json'), null);
   if (!change) return null;
+  // Older releases assigned Ask implicitly. Keep explicit Auto choices, but
+  // require a new opt-in before an inherited Ask setting can spend quota.
+  if (!REPAIR_MODES.includes(change.repair) || (change.repair === 'ask' && change.repairOptIn !== true)) {
+    change.repair = 'off';
+  }
   return { change, script: readText(path.join(dir, 'script.js'), ''), check: readJson(path.join(dir, 'check.json'), { assert: [] }) };
 }
 
@@ -50,7 +55,7 @@ export function createChange({ site, meta, script, check, prompt, source, repair
   const id = uniqueChangeId(site, meta.name, exists);
   const change = {
     id, name: meta.name, site, matches: meta.matches, excludeMatches: meta.excludeMatches,
-    world: meta.world, runAt: meta.runAt, enabled: true, repair, repairModel, version: 1, prompt,
+    world: meta.world, runAt: meta.runAt, enabled: true, repair, repairOptIn: repair === 'ask', repairModel, version: 1, prompt,
     createdAt: now, updatedAt: now, source,
   };
   writeFiles(changeDir(id), { change, script, check });
@@ -90,6 +95,7 @@ export function patchChange(id, patch, { repairModel } = {}) {
   if ('repair' in patch) {
     if (!REPAIR_MODES.includes(patch.repair)) throw new Error('repair must be auto, ask or off');
     change.repair = patch.repair;
+    change.repairOptIn = patch.repair === 'ask';
   }
   if ('name' in patch) {
     if (typeof patch.name !== 'string' || !patch.name.trim()) throw new Error('name must be a non-empty string');

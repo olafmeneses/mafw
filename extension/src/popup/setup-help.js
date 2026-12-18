@@ -1,5 +1,5 @@
 // Desktop Setup stamps the display version; source checkouts have no build stamp.
-const downloads = 'https://github.com/olafmeneses/mafw/releases/latest';
+const releases = 'https://github.com/olafmeneses/mafw/releases';
 
 export function setupHelp({ version, version_name = '' }, platform) {
   const prefix = version + ' (';
@@ -18,7 +18,7 @@ export function setupHelp({ version, version_name = '' }, platform) {
   return {
     stopped: 'Run MAFW Setup again to restart the companion. Then reload MAFW on the extensions page.',
     missing: 'Download and run MAFW Setup. Then open Finish setup.html in the installed MAFW folder.',
-    downloads,
+    downloads: releases + '/tag/v' + version,
     voice: 'Run setup-voice' + suffix + ' in the installed MAFW folder (one level above extension).',
   };
 }

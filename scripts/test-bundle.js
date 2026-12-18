@@ -55,12 +55,23 @@ try {
     fs.writeFileSync(state, 'do not touch');
     const result = execFileSync('sh', [installer], { env: installEnv, encoding: 'utf8' });
     cwd = path.join(user, '.local/share/MAFW');
-    assert.ok(result.includes(path.join(cwd, 'extension')));
+    assert.ok(result.includes(path.join(fs.realpathSync(cwd), 'extension')));
     const guide = fs.readFileSync(path.join(cwd, 'Finish setup.html'), 'utf8');
     assert.ok(guide.includes(path.join(cwd, 'extension')));
     assert.match(guide, /Allow user scripts/);
+    assert.match(guide, /switched from source.*Load unpacked/);
+    assert.match(guide, /Background repairs are off by default/);
     assert.match(fs.readFileSync(systemctlLog, 'utf8'), /--user enable --now mafw.service/);
-    execFileSync('sh', [installer], { env: installEnv });
+    // Keep the installed executable busy throughout the update, like a native helper.
+    const helper = spawn(path.join(cwd, 'node'), ['-e', 'process.stdin.resume()'], { env: installEnv });
+    await once(helper, 'spawn');
+    try {
+      execFileSync('sh', [installer], { env: installEnv });
+    } finally {
+      const closed = once(helper, 'close');
+      helper.stdin.end();
+      await closed;
+    }
     assert.equal(fs.readFileSync(state, 'utf8'), 'do not touch');
     // Ensure the dev test below waits for its own companion, not the setup files.
     fs.rmSync(hosts, { recursive: true, force: true });
@@ -96,6 +107,7 @@ try {
   assert.ok(fs.existsSync(file));
   const result = execFileSync(node, [cli, 'status'], { cwd, env, encoding: 'utf8' });
   assert.match(result, /Running on/);
+  assert.ok(result.includes(path.join(fs.realpathSync(cwd), 'extension')));
   assert.ok(result.includes('build ' + pkg.mafwBuild), 'Running companion reports the same build as the extension');
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {

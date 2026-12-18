@@ -29,6 +29,8 @@ MAFW. Open **History → Repair model** to see it or choose a different one. Old
 and changes created through MCP need a repair model chosen there first. If that model
 becomes unavailable, repair pauses rather than switching to the global default.
 
+**Off** is the default. On upgrade, older Ask settings pause until you opt in again. Existing Auto choices stay active. An explicit `defaultRepair` in your configuration overrides the default for new changes.
+
 **Auto** applies passing repairs. **Ask** drafts and checks a fix first, then waits for
 approval to apply it. Both can send page context to the selected model and use quota
 while drafting. **Off** only reports failures unless you choose **Repair now**.
@@ -80,7 +82,7 @@ Optional defaults in `~/.mafw/config.json`
 ```json
 { "agent": "claude",
   "agents": { "claude": { "model": "sonnet", "effort": "low" }, "codex": { "model": null } },
-  "defaultRepair": "ask" }
+  "defaultRepair": "off" }
 ```
 
 **Other agents** in Models lists additional CLIs and what still needs verification.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 beta
+
+- Background repairs default to Off. Confirm Ask or Auto in the popup before enabling background drafts. Previous Ask settings pause until you opt in again.
+- Show the extension path when disconnected and explain how to move from source to a desktop install without losing pairing.
+- Replace a busy bundled runtime during Linux and macOS upgrades.
+
 ## 0.2.1
 
 - Give desktop installs the right popup instructions when the companion is missing or stopped, and point optional voice setup to the bundled script. Source installs still show npm commands.

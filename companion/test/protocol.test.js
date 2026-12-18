@@ -34,7 +34,7 @@ test('handshake: a good proof gets welcome and state, and the companion proves i
   const ext = await connectExt(daemon.port); // resolves only after checking the welcome proof
   const state = await ext.next('state');
   assert.deepEqual(state.changes, []);
-  assert.deepEqual(state.config, { agent: 'testfake', defaultRepair: 'ask', model: 'testfake',
+  assert.deepEqual(state.config, { agent: 'testfake', defaultRepair: 'off', model: 'testfake',
     models: [{ id: 'testfake', label: 'testfake', note: null }, ...state.config.models.slice(1)] });
   assert.equal(state.config.models.length, 1, 'no invented providers in a custom installation');
   assert.deepEqual(Object.keys(state.costs).sort(), ['runs', 'runsToday', 'runsWeek', 'today', 'total', 'unpriced', 'unpricedToday', 'unpricedWeek', 'week']);

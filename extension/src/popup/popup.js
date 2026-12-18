@@ -277,7 +277,7 @@ function repairSettings(c, busy) {
     : h("span", {text:saved ? modelName(saved) : "No model selected"});
   return h("div", {class:"repair-settings"},
     h("label", {}, h("span", {text:"Repair model"}), choice),
-    h("p", {text:repairModeText[c.repair] || repairModeText.ask}),
+    h("p", {text:repairModeText[c.repair] || repairModeText.off}),
     (saved || models.length) && h("p", {text:"Drafting can send page context to this provider and use quota."}),
     c.repairIssue && h("p", {class:"err", role:"status", text:c.repairIssue}),
     c.repairIssue && (!models.length || saved) && h("button", {type:"button", class:"ghost sm",
@@ -600,7 +600,18 @@ function menuEntries(m) {
     { id:"history", icon:I.rewind, label:"History", run:()=>showHistory(c.id) },
   ];
   if (job) rows.push({ id:"stop", icon:I.stop, label:"Stop the agent", run:()=>simple(c.id,{type:"mafw/cancelJob",jobId:job.id},"Stopped") });
-  if (m.confirm && busy) return null;
+  if ((m.confirm || m.repairChoice) && busy) return null;
+  if (m.repairChoice) {
+    const mode = m.repairChoice;
+    const provider = c.repairModel ? modelName(c.repairModel) : "the selected model";
+    return { title: "Enable background repairs?", change: c,
+      explanation: repairModeText[mode] + " When a check fails, MAFW can open the site, send page context to " + provider + " and use quota before you review anything.",
+      rows: [
+        { id: "cancel", label: "Cancel", icon: I.rewind, run: () => { m.repairChoice = null; m.sel = "repair"; renderMenu(); } },
+        { id: "enable", label: mode === "auto" ? "Enable Auto" : "Enable Ask", icon: I.wrench,
+          run: () => { closeMenu(); patchChange(c.id, { repair: mode }); } },
+      ] };
+  }
   if (m.confirm) return { title: "Remove change", change: c, rows: [
     { id: "confirm", confirm: true, label: `Delete “${c.name || c.id}”?`, run: () => deleteChange(c.id) },
   ] };
@@ -632,6 +643,15 @@ function closeMenu(restore = true) {
   }
 }
 
+function chooseRepair(m, change, mode) {
+  m.sel = "repair";
+  if (mode === (change.repair || "off")) return;
+  if (mode === "off") return patchChange(change.id, { repair: mode });
+  m.repairChoice = mode;
+  m.sel = "cancel";
+  renderMenu();
+}
+
 function renderMenu(first) {
   const m = ui.menu;
   const old = app.querySelector(".pp-menu");
@@ -644,18 +664,19 @@ function renderMenu(first) {
   const menu = h("div", { class: "pp-menu", role: "menu", tabindex: "-1", "aria-label": "Actions for " + spec.title });
   menu.append(h("div", { class: "mh" },
     m.key.startsWith("j:") ? promptText(spec.title) : h("span", { class: "n", text: spec.title })));
+  if (spec.explanation) menu.append(h("p", { class: "repair-consent", text: spec.explanation }));
   for (const r of rows) {
     if (r.hr) { menu.append(h("hr")); continue; }
     const cls = "mrow" + (r.id === m.sel ? " sel" : "") + (r.danger ? " danger" : "") + (r.disabled ? " cur" : "") + (r.confirm ? " confirm" : "");
     if (r.seg) {
-      const cur = spec.change.repair || "ask";
+      const cur = spec.change.repair || "off";
       const saved = spec.change.repairModel;
       const title = spec.change.repairIssue || (saved ? "Repair model: " + modelName(saved) : "");
       const seg = h("span", { class: "seg", role: "radiogroup", "aria-label": "Repair", "aria-description": title },
         [["auto", "Auto"], ["ask", "Ask"], ["off", "Off"]].map(([v, label]) => h("button", {
           type: "button", role: "radio", disabled:r.disabled, "aria-checked": String(v === cur), tabindex: "-1", text: label,
           title: repairModeText[v] + (v !== "off" && title ? " " + title : ""),
-          onclick: () => { m.sel = "repair"; if (v !== cur) patchChange(spec.change.id, { repair: v }); },
+          onclick: () => chooseRepair(m, spec.change, v),
         })));
       menu.append(h("div", { class: cls, role: "group", "data-id": r.id, "aria-label": "Repair", onpointermove: (e) => pointerSel(e, r.id) }, raw(r.icon), h("span", { class: "t", text: r.label }), seg));
       continue;
@@ -722,7 +743,8 @@ function menuKey(e) {
 
   if (e.key === "Escape") {
     e.preventDefault();
-    if (m.confirm) { m.confirm = false; m.sel = "delete"; renderMenu(); }
+    if (m.repairChoice) run("cancel");
+    else if (m.confirm) { m.confirm = false; m.sel = "delete"; renderMenu(); }
     else closeMenu();
     return;
   }
@@ -737,9 +759,9 @@ function menuKey(e) {
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight")) {
     if (m.sel === "repair" && ids.includes("repair")) {
       e.preventDefault();
-      const opts = ["auto", "ask", "off"], cur = spec.change.repair || "ask";
+      const opts = ["auto", "ask", "off"], cur = spec.change.repair || "off";
       const next = opts[Math.min(2, Math.max(0, opts.indexOf(cur) + (e.key === "ArrowRight" ? 1 : -1)))];
-      if (next !== cur) patchChange(spec.change.id, { repair: next });
+      chooseRepair(m, spec.change, next);
     }
     return;
   }

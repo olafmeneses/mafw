@@ -24,7 +24,7 @@ const bannerColor = (page) => page.evaluate(() => {
 describe('repair in ask mode', () => {
   let h, page, tabId, changeId;
   before(async () => {
-    h = await startHarness({ defaultRepair: 'ask' });
+    h = await startHarness();
     page = await h.open(h.fixture.url('/'));
     tabId = await h.tabId(page);
     changeId = await makeRedBanner(h, page);
@@ -33,7 +33,7 @@ describe('repair in ask mode', () => {
 
   test('site update breaks the check: status broken, badge red !', async () => {
     // repair off first, so "broken" is a stable state we can look at
-    assert.equal((await h.send('mafw/setChange', { changeId, patch: { repair: 'off' } }))?.ok, true);
+    assert.equal((await h.change(changeId)).repair, 'off');
     h.fixture.setVersion(2);
     await page.reload({ waitUntil: 'load' });
     const c = await waitFor(async () => { const c = await h.change(changeId); return c.status === 'broken' && c; }, { timeout: 15000, message: 'status broken' });
@@ -45,7 +45,24 @@ describe('repair in ask mode', () => {
   });
 
   test('repair job runs and waits for approval; badge yellow', async () => {
-    assert.equal((await h.send('mafw/setChange', { changeId, patch: { repair: 'ask' } }))?.ok, true);
+    const popup = await h.browser.newPage();
+    await popup.setViewport({ width: 360, height: 600 });
+    await popup.goto(h.popupUrl);
+    const click = selector => popup.locator(selector).setTimeout(5000).click();
+    await click('.pp-other');
+    await click('.pp-row.site');
+    await click('.more');
+    await click('.seg button:nth-child(1)');
+    await popup.waitForSelector('.repair-consent');
+    assert.match(await popup.$eval('.repair-consent', e => e.innerText), /Auto.*page context.*quota/);
+    await popup.keyboard.press('Escape');
+    assert.equal((await h.change(changeId)).repair, 'off');
+    await click('.seg button:nth-child(2)');
+    assert.match(await popup.$eval('.repair-consent', e => e.innerText), /Ask.*Fake.*quota/);
+    await click('[data-id="enable"]');
+    await waitFor(async () => (await h.change(changeId)).repair === 'ask', { message: 'confirmed Ask' });
+    await popup.close();
+    await page.bringToFront();
     await page.reload({ waitUntil: 'load' }); // failing check again -> repair job
     const job = await waitFor(async () => (await h.jobs()).find((j) => j.kind === 'repair' && j.changeId === changeId && ['awaiting_approval', 'failed', 'done'].includes(j.status)), { timeout: 30000, message: 'repair job awaiting approval' });
     assert.equal(job.status, 'awaiting_approval', JSON.stringify(job));
